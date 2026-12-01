@@ -21,6 +21,7 @@ ticket = load("trader-broker", "ticket")
 alerts = load("trader-alerts", "alerts")
 
 NOW = "2026-11-20 10:40"
+NOW_UTC = "2026-11-20T05:10:00Z"          # the same moment, for dashboard.state(now=...)
 
 
 def run(mod, argv):
@@ -75,7 +76,7 @@ class Dashboard(unittest.TestCase):
     def test_it_shows_the_nse_trade_and_changes_nothing(self):
         self.build_nse_trade()
         before = tree_hash("trader")
-        s = dash.state(".", self.quotes)
+        s = dash.state(".", self.quotes, now=NOW_UTC)
         self.assertEqual(tree_hash("trader"), before)             # read only
         self.assertEqual((s["plan"]["symbol"], s["plan"]["market"]), ("RELIANCE.NS", "nse"))
         self.assertEqual(s["plan"]["quote"], {"price": 1371.25, "prev_close": None, "time": "2026-11-20T05:10:00Z",
@@ -173,6 +174,39 @@ class Dashboard(unittest.TestCase):
         self.assertEqual((sensex["change"], sensex["pct"]), (2000.0, 2.44))
         rel = ind["stocks"][0]
         self.assertEqual((rel["nse"]["price"], rel["bse"]["price"], rel["gap"]), (1377.5, 1375.1, 2.4))
+
+    def test_intraday_reads_vwap_rsi_and_the_opening_range(self):
+        ist = dash.options.IST
+        t0 = __import__("datetime").datetime(2026, 11, 20, 9, 15, tzinfo=ist)
+        step = __import__("datetime").timedelta(minutes=5)
+        closes = [100, 101, 99, 102, 103, 104, 105, 104, 106, 107, 108, 109, 110, 111, 112, 113]
+        bars = [(t0 + i * step, c - 0.5, c + 1, c - 1, c, 1000 if i < 3 else 500) for i, c in enumerate(closes)]
+        r = dash.read_bars(bars)
+        self.assertEqual(r["or"], {"high": 102, "low": 98, "mid": 100.0, "until": "09:30"})
+        self.assertEqual((r["or_pos"], r["vs_vwap"], r["last"], r["high"]), ("above", "above", 113, 114))
+        self.assertGreater(r["rsi"], 70)
+        self.assertEqual(r["spark"], closes)
+        self.assertEqual(r["from_high_pct"], round((113 - 114) / 114 * 100, 2))
+        self.assertIsNone(dash.read_bars([]))
+        self.assertIsNone(dash.rsi([1, 2, 3]))
+        self.assertEqual(dash.rsi(list(range(1, 30))), 100.0)
+
+    def test_intraday_feeds_the_india_panel_and_breadth(self):
+        with open(os.path.join(ROOT, "tests", "fixtures", "options", "yahoo-NSEI-5m.json")) as fh:
+            text = fh.read()
+
+        class Fake(dash.Quotes):
+            def get(self, symbols, market=None):
+                q = lambda p, prev: {"price": p, "prev_close": prev, "high": p + 5, "low": p - 5, "time": "t"}
+                return {"TCS.NS": q(2625.0, 2600.0), "INFY.NS": q(1170.0, 1180.0)} if market == "nse" else {}
+
+        ind = dash.state(".", Fake(enabled=True), "TCS,INFY", intraday=dash.Intraday(True, lambda url: text))["india"]
+        nifty = ind["indexes"][0]["intraday"]
+        self.assertEqual((nifty["or_pos"], nifty["last"], nifty["bars"]), ("above", 25812, 18))
+        self.assertIsNone(nifty["vwap"])                         # an index has no volume
+        self.assertEqual(ind["breadth"], {"up": 1, "down": 1, "flat": 0, "avg_pct": 0.05,
+                                          "above_vwap": 0, "with_vwap": 0})
+        self.assertIsNone(dash.state(".", self.quotes)["india"]["indexes"][0]["intraday"])   # offline: none
 
     def test_no_trader_folder_is_a_plain_error(self):
         shutil.rmtree("trader")

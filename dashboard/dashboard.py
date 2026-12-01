@@ -18,6 +18,7 @@ What it shows, for the US (NYSE) and India (NSE) side by side:
   - the scanner's latest hits
   - India: NIFTY 50, NIFTY BANK, SENSEX and INDIA VIX, and each stock's NSE and BSE price side by side
     (config "dashboard": {"india_watch": ["RELIANCE", "TCS"]} or --india RELIANCE,TCS picks the stocks)
+  - intraday reads from 5-minute bars: sparkline, VWAP, RSI(14), opening-range position, breadth
   - the option chain (NIFTY, BANKNIFTY, SENSEX or an F&O stock) with PCR, max pain, OI walls, IV, and
     a rule-based entry signal (BUY CE / BUY PE / WAIT) and HOLD or EXIT for a tracked trade: live from
     Kite Connect when a token is set, else from trader/options.json (dashboard/options.py writes it)
@@ -57,6 +58,7 @@ _ospec = importlib.util.spec_from_file_location("dash_options", os.path.join(HER
 options = importlib.util.module_from_spec(_ospec)
 _ospec.loader.exec_module(options)
 OPTIONS_EVERY = 60        # seconds between option chain refreshes
+BARS_EVERY = 60           # seconds between intraday (5-minute bar) refreshes
 
 
 def read(path):
@@ -175,7 +177,73 @@ def _q(quote, prices, sym):
     return out
 
 
-def india(cfg, plan, folder, quotes, prices, override=None):
+def rsi(closes, n=14):
+    """Wilder's RSI of the last close, or None with too few bars."""
+    if len(closes) <= n:
+        return None
+    gains = [max(0.0, b - a) for a, b in zip(closes, closes[1:])]
+    losses = [max(0.0, a - b) for a, b in zip(closes, closes[1:])]
+    g, l = sum(gains[:n]) / n, sum(losses[:n]) / n
+    for x, y in zip(gains[n:], losses[n:]):
+        g, l = (g * (n - 1) + x) / n, (l * (n - 1) + y) / n
+    return 100.0 if l == 0 else round(100 - 100 / (1 + g / l), 1)
+
+
+def read_bars(bars):
+    """What a day of 5-minute bars says: the path (for a sparkline), VWAP, RSI(14), the day's range,
+    the distance from the high, and where the price sits against the 15-minute opening range."""
+    if not bars:
+        return None
+    day = bars[-1][0].date()
+    bars = [b for b in bars if b[0].date() == day]
+    closes = [b[4] for b in bars]
+    vol = sum(b[5] for b in bars)
+    vwap = round(sum((b[2] + b[3] + b[4]) / 3 * b[5] for b in bars) / vol, 2) if vol else None
+    hi, lo, last = max(b[2] for b in bars), min(b[3] for b in bars), closes[-1]
+    step = max(1, -(-len(closes) // 80))
+    spark = [round(x, 2) for x in closes[::step]]
+    if spark[-1] != round(last, 2):
+        spark.append(round(last, 2))
+    orng = options.opening_range(bars, day)
+    pos = None
+    if orng:
+        pos = "above" if last > orng["high"] else "below" if last < orng["low"] else "inside"
+    return {"spark": spark, "open": round(bars[0][1], 2), "last": round(last, 2), "high": round(hi, 2),
+            "low": round(lo, 2), "vwap": vwap, "vs_vwap": None if vwap is None else ("above" if last >= vwap else "below"),
+            "rsi": rsi(closes), "from_high_pct": round((last - hi) / hi * 100, 2) if hi else None,
+            "or": orng, "or_pos": pos, "bars": len(bars), "last_bar": bars[-1][0].strftime("%H:%M"),
+            "date": day.isoformat()}
+
+
+class Intraday(object):
+    """Today's 5-minute bars per Yahoo symbol, read into numbers, at most every BARS_EVERY seconds."""
+
+    def __init__(self, enabled=True, get=None):
+        self.enabled, self.get_text, self.cache = enabled, get, {}
+
+    def get(self, symbols):
+        now, out, want = time.time(), {}, []
+        for s in symbols:
+            hit = self.cache.get(s)
+            if hit and now - hit[0] < BARS_EVERY:
+                out[s] = hit[1]
+            elif self.enabled:
+                want.append(s)
+
+        def one(s):
+            try:
+                return s, read_bars(options.yahoo_bars(s, self.get_text)[0])
+            except Exception:              # a chart is a nice-to-have: never break the page
+                return s, None
+        if want:
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                for s, r in pool.map(one, want):
+                    self.cache[s] = (now, r)
+                    out[s] = r
+        return out
+
+
+def india(cfg, plan, folder, quotes, prices, override=None, intraday=None):
     """NIFTY, SENSEX and friends, and NSE vs BSE prices for the chosen stocks."""
     dash_cfg = cfg.get("dashboard") if isinstance(cfg.get("dashboard"), dict) else {}
     if dash_cfg.get("india") is False and not override:
@@ -183,13 +251,20 @@ def india(cfg, plan, folder, quotes, prices, override=None):
     names, source = india_names(cfg, plan, folder, override)
     syms = [i[0] for i in INDIA_INDEXES] + [n + suf for n in names for suf in (".NS", ".BO")]
     live = quotes.get(syms, market="nse")
-    indexes = [dict(symbol=s, name=n, exchange=x, quote=_q(live.get(s), prices, s)) for s, n, x in INDIA_INDEXES]
+    days = (intraday or Intraday(False)).get([i[0] for i in INDIA_INDEXES] + [n + ".NS" for n in names])
+    indexes = [dict(symbol=s, name=n, exchange=x, quote=_q(live.get(s), prices, s), intraday=days.get(s))
+               for s, n, x in INDIA_INDEXES]
     stocks = []
     for n in names:
         nse, bse = _q(live.get(n + ".NS"), prices, n + ".NS"), _q(live.get(n + ".BO"), prices, n + ".BO")
         gap = round(nse["price"] - bse["price"], 2) if nse and bse else None
-        stocks.append({"name": n, "nse": nse, "bse": bse, "gap": gap})
-    return {"indexes": indexes, "stocks": stocks, "source": source, "live": quotes.enabled}
+        stocks.append({"name": n, "nse": nse, "bse": bse, "gap": gap, "intraday": days.get(n + ".NS")})
+    moves = [x["nse"]["pct"] for x in stocks if x["nse"] and x["nse"].get("pct") is not None]
+    breadth = {"up": sum(1 for m in moves if m > 0), "down": sum(1 for m in moves if m < 0),
+               "flat": sum(1 for m in moves if m == 0), "avg_pct": round(sum(moves) / len(moves), 2) if moves else None,
+               "above_vwap": sum(1 for x in stocks if (x["intraday"] or {}).get("vs_vwap") == "above"),
+               "with_vwap": sum(1 for x in stocks if (x["intraday"] or {}).get("vs_vwap"))}
+    return {"indexes": indexes, "stocks": stocks, "breadth": breadth, "source": source, "live": quotes.enabled}
 
 
 class Chains(object):
@@ -280,7 +355,7 @@ def clocks():
     return out
 
 
-def order_rows(folder, orders_doc, risk, cfg):
+def order_rows(folder, orders_doc, risk, cfg, now=None):
     """Each proposed order with trader-risk's verdict and trader-broker's status, in its market."""
     orders = (orders_doc or {}).get("orders") or []
     if not orders:
@@ -291,7 +366,7 @@ def order_rows(folder, orders_doc, risk, cfg):
     try:
         state_path = ticket.market_path(os.path.join("trader", "state", "broker.json"))
         state = read(os.path.join(folder, state_path)) or {"orders": []}
-        today = ticket.to_eastern(ticket.parse_now(None)).date().isoformat()
+        today = ticket.to_eastern(ticket.parse_now(now)).date().isoformat()
         rows = []
         for i, o in enumerate(orders, 1):
             ready, label, rv = ticket.status_of(o, risk, state, today, orders)
@@ -329,7 +404,7 @@ def portfolio_rows(folder, quotes):
     return out
 
 
-def broker_log(folder):
+def broker_log(folder, now=None):
     out = []
     for code, name in (("us", "broker.json"), ("nse", "broker.nse.json")):
         st = read(os.path.join(folder, "trader", "state", name)) or {}
@@ -338,7 +413,7 @@ def broker_log(folder):
             continue
         ticket.use_market(code)
         try:
-            today = ticket.to_eastern(ticket.parse_now(None)).date().isoformat()
+            today = ticket.to_eastern(ticket.parse_now(now)).date().isoformat()
         finally:
             ticket.use_market("us")
         for r in recs:
@@ -352,8 +427,9 @@ def broker_log(folder):
     return out
 
 
-def state(folder, quotes, india_list=None, chains=None):
-    """Everything the page shows, as one JSON object."""
+def state(folder, quotes, india_list=None, chains=None, intraday=None, now=None):
+    """Everything the page shows, as one JSON object. now (an ISO time, for tests) stands in for the clock
+    when deciding which orders and log lines are today's."""
     t = lambda *p: os.path.join(folder, "trader", *p)
     cfg = read(t("config.json")) or {}
     plan = read(t("plan.json"))
@@ -366,7 +442,7 @@ def state(folder, quotes, india_list=None, chains=None):
     watch = read(t("watchlist.json"))
     prices = read(t("prices.json")) or {}
     with LOCK:
-        orders, orders_market = order_rows(folder, orders_doc, risk, cfg)
+        orders, orders_market = order_rows(folder, orders_doc, risk, cfg, now)
         wanted = []
         if isinstance(plan, dict) and plan.get("symbol"):
             wanted.append(str(plan["symbol"]).upper())
@@ -386,9 +462,9 @@ def state(folder, quotes, india_list=None, chains=None):
                 q[s] = {"price": prices["prices"][s], "prev_close": d.get("prev_close"),
                         "time": d.get("time") or prices.get("as_of"), "source": "trader/prices.json"}
         portfolios = portfolio_rows(folder, q)
-        log = broker_log(folder)
+        log = broker_log(folder, now)
         mk = clocks()
-        ind = india(cfg, plan, folder, quotes, prices, india_list)
+        ind = india(cfg, plan, folder, quotes, prices, india_list, intraday)
         try:
             opt = (chains or Chains(quotes.enabled)).get(folder, cfg)
         except Exception as e:                  # the chain is a nice-to-have: never break the page
@@ -454,6 +530,7 @@ def page(snapshot=None):
 
 def make_handler(folder, quotes, india_list=None, chains=None):
     chains = chains or Chains(quotes.enabled)
+    intraday = Intraday(quotes.enabled)
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code, body, ctype):
@@ -471,7 +548,7 @@ def make_handler(folder, quotes, india_list=None, chains=None):
                 self._send(200, page(), "text/html; charset=utf-8")
             elif path == "/api/state":
                 try:
-                    self._send(200, json.dumps(state(folder, quotes, india_list, chains)), "application/json")
+                    self._send(200, json.dumps(state(folder, quotes, india_list, chains, intraday)), "application/json")
                 except Exception as e:            # show the problem on the page, keep serving
                     self._send(500, json.dumps({"error": "%s: %s" % (type(e).__name__, e)}), "application/json")
             else:
@@ -507,12 +584,12 @@ def main(argv=None):
         return 1
     quotes = Quotes(not a.no_quotes)
     if a.cmd == "state":
-        print(json.dumps(state(a.folder, quotes, a.india), indent=2))
+        print(json.dumps(state(a.folder, quotes, a.india, None, Intraday(quotes.enabled)), indent=2))
         return 0
     if a.cmd == "snapshot":
         out = a.out if os.path.isabs(a.out) else os.path.join(a.folder, a.out)
         with open(out, "w", encoding="utf-8") as fh:
-            fh.write(page(state(a.folder, quotes, a.india)))
+            fh.write(page(state(a.folder, quotes, a.india, None, Intraday(quotes.enabled))))
         print("Wrote %s. Open it in a browser; it shows the data as of now and does not refresh." % out)
         return 0
     server = ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(a.folder, quotes, a.india))

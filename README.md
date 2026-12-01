@@ -181,6 +181,12 @@ It shows:
   with `"dashboard": {"india_watch": ["RELIANCE", "TCS", "SBIN"]}` in
   `trader/config.json` or `--india RELIANCE,TCS`. Your plan's stock and your NSE
   positions are added on their own. BSE is for comparison: the skills trade on NSE
+- intraday reads from 5-minute bars for each index and stock:
+  - a sparkline against the previous close
+  - VWAP and RSI(14)
+  - where the price sits against the 15-minute opening range
+  - the distance from the day's high
+  - breadth: how many of your stocks are up, and how many are above VWAP
 - the trade plan, with the latest price on a stop, entry and target ladder
 - the Time Machine's odds and verdict
 - every proposed order, with trader-risk's verdict and trader-broker's status
@@ -189,6 +195,21 @@ It shows:
 - cash and positions per market with P&L
 - today's decisions
 - the latest scan
+
+The page behaves like this:
+
+- **Refresh:** it updates every 15 seconds, with a countdown ring, a Pause
+  button, and a Live or Offline indicator.
+- **Smarter redraws:** only the sections whose data changed are redrawn, so an
+  open order's details and your scroll position stay put.
+- **Motion:** numbers count to their new value and flash green or red, bars and
+  markers glide, and charts draw in.
+- **Notices:** a pop-up notice appears when an option signal turns BUY, a
+  tracked trade says EXIT, an alert rings, a market opens or closes, or an
+  order becomes READY.
+- **Navigation:** a section bar follows your scroll.
+- **Reduced motion:** all motion turns off when your system asks for reduced
+  motion.
 
 It is read only: it listens on 127.0.0.1, has no way to approve or place
 anything, and never writes a file. Quotes are delayed Yahoo prices for the

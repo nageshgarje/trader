@@ -356,7 +356,7 @@ def chain_from_nse_csv(path, sym=None, expiry=None):
 
 
 def yahoo_bars(ysym, get=None):
-    """Today's 5-minute bars from Yahoo: [(IST datetime, open, high, low, close)] and the meta block."""
+    """Today's 5-minute bars from Yahoo: [(IST datetime, open, high, low, close, volume)] and the meta block."""
     url = "https://query2.finance.yahoo.com/v8/finance/chart/%s?range=1d&interval=5m" % urllib.parse.quote(ysym)
     if get:
         text = get(url)
@@ -373,7 +373,8 @@ def yahoo_bars(ysym, get=None):
     for i, t in enumerate(res.get("timestamp") or []):
         o, h, l, c = (q.get(k, [None] * (i + 1))[i] for k in ("open", "high", "low", "close"))
         if None not in (o, h, l, c):
-            out.append((datetime.datetime.fromtimestamp(t, IST), o, h, l, c))
+            v = (q.get("volume") or [None] * (i + 1))[i] if i < len(q.get("volume") or []) else None
+            out.append((datetime.datetime.fromtimestamp(t, IST), o, h, l, c, v or 0))
     return out, res.get("meta") or {}
 
 
