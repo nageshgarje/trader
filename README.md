@@ -217,6 +217,141 @@ plan, the orders and the positions, at most every 30 seconds (`--no-quotes`
 uses `trader/prices.json` only). Run it from the project folder that holds
 `trader/`, or pass `--folder`.
 
+### NIFTY 50 by weight: signals, sentiment, next move, success ratio
+
+`dashboard/nifty.py` reads the 50 stocks by how much each moves the index, and
+the dashboard shows the result in its own section:
+
+```bash
+python3 dashboard/nifty.py weights            # the 50 by weight, heaviest first
+python3 dashboard/nifty.py analyse            # sentiment, BUY/SELL signals, volume, pivots, next move
+python3 dashboard/nifty.py backtest           # the success ratio of every signal
+python3 dashboard/nifty.py refresh-weights    # re-estimate the weights NSE does not publish
+```
+
+**Weights.** These come from `dashboard/data/nifty50.json`, which holds NSE's
+50 constituents.
+
+- **Official:** the top 10 weights and the 15 sector totals are NSE's own, from
+  the NIFTY 50 factsheet dated 30 November 2026.
+- **Estimated:** NSE does not publish the other 40. Each sector's remaining
+  official weight is split between its stocks by market cap. No estimate may
+  exceed the official #10 weight, and any excess is shared out (water-filling).
+- **Between factsheets:** every weight drifts with its price.
+
+**The model.** It is the same model live and in the backtest, so the success
+ratio describes what you see.
+
+- **Stock scores:** each stock scores −4 to +4 from four daily-bar checks:
+  - trend (EMA20 and EMA50)
+  - RSI(14)
+  - where it closed in the day's range
+  - volume against its 20-day average
+
+  It is a BUY at +3 or more, and a SELL at −3 or less.
+- **Index sentiment:** a weighted blend of three inputs, labelled from BULLISH
+  to BEARISH:
+  - the stock scores, by weight (60%)
+  - NIFTY's own trend (30%)
+  - India VIX (10%)
+- **Intraday confirmation** (shown only, not scored): VWAP, the 15-minute
+  opening range, and volume against the same time of day.
+
+**Next move.** The plan uses classic pivots and the ATR range: a trigger, a
+stop and a target. It also says plainly when the bias behind it has no tested
+edge.
+
+**Success ratio.** Every session of the last year is replayed using only what
+was known at its close, then checked against the next close.
+
+- **Honest odds:** each ratio comes with a 95% Wilson interval and the base
+  rate it has to beat.
+- **Next-session call:** chosen by walk-forward validation. Twenty rules (each
+  signal, followed or faded) are ranked on the first 60% of sessions. The
+  winner must then beat the base rate on the 40% it never saw. If it fails,
+  the dashboard shows **NO CALL**.
+- **Opening-range breakout:** replayed on NIFTY's last 60 days of 5-minute bars.
+
+At the time of writing, the sentiment label was right 47.7% of the time as a
+next-day call, against a base rate of 51%. The rule that won the training
+sessions fell to 45.6% on unseen ones. In other words, there was no reliable
+edge, and the dashboard says so.
+
+**Algorithms.** `dashboard/indicators.py` holds the calculations, each built on
+an efficient structure:
+
+- sliding-window sums for moving averages
+- monotonic deques for rolling highs and lows
+- prefix sums for VWAP
+- Welford's one-pass variance
+- binary search for time-of-day volume
+- a heap for the top movers
+- least squares for trend slope
+- Wilson intervals for success ratios
+- a squarified treemap for the weight heatmap
+
+Each one is tested against a slow, obviously correct version.
+
+### The 5-minute engine and the indicator study
+
+```bash
+python3 dashboard/engine.py     # NIFTY on 5-minute candles: every indicator, its signal, the bias, the risk filters
+python3 dashboard/study.py      # every indicator replayed on NIFTY, ranked on data it was not tuned on
+```
+
+**The engine.** Every indicator recalculates on each new 5-minute NIFTY candle:
+
+- **Trend:** EMA 9, 20, 50 and 200, Supertrend (10, 3), ADX with +DI and −DI
+- **Momentum:** RSI(14), MACD (12, 26, 9), Stochastic
+- **Volatility:** Bollinger Bands (20, 2σ), ATR(14)
+- **Volume:** session VWAP, the volume ratio against the previous 20 candles, OBV
+
+The formulas are the standard ones: EMA uses K = 2/(n+1), RSI and ATR use
+Wilder's smoothing, and VWAP uses the typical price. Each formula is checked in
+the tests against a worked example.
+
+- **Volume source:** NIFTY has no volume of its own, so VWAP, the volume ratio
+  and OBV use NIFTYBEES volume on the same candles.
+- **Bias:** eight directional checks vote to set the bias.
+- **The setup:** price above VWAP, EMA 9 above 20, RSI above 50, ADX above 20
+  and volume above average (or the mirror image for bearish).
+- **Risk filters:** weak ADX, thin volume, RSI extremes, a Bollinger squeeze,
+  and the clock.
+- **Stops:** ATR gives the stop distances.
+
+**The study.** It replays 63 rules on three kinds of history:
+
+- 10 years of daily NIFTY bars, called 1 and 2 sessions ahead
+- 2 years of hourly NIFTYBEES bars, called to that day's close
+- 60 days of 5-minute bars, called to that day's close
+
+The rules cover EMAs, VWAP, ADX, Supertrend, RSI, MACD, Stochastic, Bollinger
+Bands, volume, OBV, the advance-decline ratio, India VIX and the recommended
+setup.
+
+- **Walk-forward:** each rule's direction (follow or fade) is set on the first
+  60% of its history. It is scored only on the last 40%.
+- **What is reported:**
+  - **Balanced accuracy:** 50% means no skill. A rule that always says "up" in a
+    rising market scores 50% here, however high its hit ratio looks.
+  - **Return spread with Welch's t:** for intraday rules, t is computed over
+    days, not calls.
+- **What counts as an edge:** t of 2 or more and balanced accuracy above 52%,
+  on unseen data only.
+
+**Findings on data to 1 December 2026:**
+
+- **Next 1–2 days:** no daily indicator has an edge. The best was the MACD
+  histogram, at t 1.7.
+- **The most accurate rule:** fading the recommended setup on hourly bars. When
+  it fired between 10:15 and 13:15, NIFTY tended to go the other way by the
+  close: 53.8% balanced over 146 unseen days, t 3.2. It is a small but
+  significant mean-reversion edge.
+- **Hourly trend-following:** EMA, RSI, Supertrend and ADX/DI all pointed the
+  wrong way to the close over the full two years.
+- **Cannot be replayed:** PCR, OI, max pain and the Greeks have no free history,
+  so they are shown live only.
+
 ### Option chain and signals (NSE and BSE options)
 
 `dashboard/options.py` reads an option chain for NIFTY, BANKNIFTY, FINNIFTY,
@@ -354,7 +489,9 @@ trader-broker/      SKILL.md, ticket.py, claude_desktop_config.example.json
 trader-alerts/      SKILL.md, alerts.py, alerts.example.json
 trader-analyst/     SKILL.md, facts.py, metrics.example.json
 trader-pelosi/      SKILL.md, ptr.py
-dashboard/          dashboard.py, dashboard.html (the read-only dashboard), options.py (option chain)
+dashboard/          dashboard.py, dashboard.html (the read-only dashboard), options.py (option chain),
+                    nifty.py + indicators.py + data/nifty50.json (NIFTY 50 by weight),
+                    engine.py (5-minute indicators), study.py (the indicator study)
 tests/              unittest suite + offline fixtures
 ```
 

@@ -86,7 +86,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 12px 20px 40px; display: grid
 .card h2 small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--faint); }
 .s12 { grid-column: span 12; } .s8 { grid-column: span 8; } .s7 { grid-column: span 7; } .s6 { grid-column: span 6; }
 .s5 { grid-column: span 5; } .s4 { grid-column: span 4; }
-@media (max-width: 980px) { .s8, .s7, .s6, .s5, .s4 { grid-column: span 12; } }
+@media (max-width: 980px) { .s8, .s7, .s6, .s5, .s4 { grid-column: span 12; } .hide-md { display: none; } }
 @media (max-width: 600px) { .bar, .nav, main, .folder { padding-left: 16px; padding-right: 16px; } .card { padding: 14px; } .hide-sm { display: none !important; } .bar { padding-top: 8px; padding-bottom: 8px; } .tools { gap: 6px; } h1 { font-size: 15px; } }
 .swap { animation: fade .35s var(--ease); }
 @keyframes fade { from { opacity: .35; } to { opacity: 1; } }
@@ -165,9 +165,9 @@ pre { margin: 6px 0 0; padding: 8px; background: var(--soft); border-radius: 8px
 .ladder .mark { position: absolute; top: 14px; width: 2px; height: 26px; background: var(--muted); }
 .ladder .lab { position: absolute; top: 42px; transform: translateX(-50%); font-size: 11px; color: var(--muted); white-space: nowrap; }
 @media (max-width: 600px) { .ladder .lp { display: none; } }
-.ladder .mv { position: absolute; top: 0; transition: left .8s var(--ease); }
-.ladder .now { position: absolute; top: 0; transform: translateX(-50%); font-size: 12px; font-weight: 700; white-space: nowrap; }
-.ladder .dot2 { position: absolute; top: 20px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%;
+.mv { position: absolute; top: 0; transition: left .8s var(--ease); }
+.now { position: absolute; top: 0; transform: translateX(-50%); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.dot2 { position: absolute; top: 20px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%;
   border: 2px solid var(--panel); background: var(--blue); box-shadow: 0 0 0 1px var(--blue), 0 0 0 6px color-mix(in srgb, var(--blue) 18%, transparent); }
 .odds { display: flex; height: 24px; border-radius: 8px; overflow: hidden; margin: 6px 0 8px; }
 .odds div { display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 650; min-width: 0; overflow: hidden; transition: width .8s var(--ease); }
@@ -195,6 +195,46 @@ pre { margin: 6px 0 0; padding: 8px; background: var(--soft); border-radius: 8px
 .gauge { display: flex; gap: 3px; margin: 8px 0 2px; }
 .gauge i { flex: 1; height: 6px; border-radius: 3px; background: var(--soft); transition: background .4s; }
 .gauge i.g { background: var(--green); } .gauge i.r { background: var(--red); }
+
+/* ---------- NIFTY 50 by weight */
+.nhead { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.meter { position: relative; height: 10px; border-radius: 5px; margin: 10px 0 4px;
+  background: linear-gradient(90deg, var(--red) 0%, color-mix(in srgb, var(--red) 35%, var(--soft)) 32%, var(--soft) 45%, var(--soft) 55%, color-mix(in srgb, var(--green) 35%, var(--soft)) 68%, var(--green) 100%); }
+.meter i { position: absolute; top: -4px; width: 4px; height: 18px; margin-left: -2px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 2px var(--panel); transition: left .8s var(--ease); }
+.tree { position: relative; width: 100%; height: 300px; border-radius: 10px; overflow: hidden; background: var(--soft); }
+.tree a { position: absolute; box-sizing: border-box; border: 1px solid var(--panel); padding: 4px 5px; overflow: hidden; color: #fff; text-decoration: none;
+  font-size: 11px; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; transition: filter .2s, background-color .6s var(--ease); }
+.tree a:hover { filter: brightness(1.12); z-index: 2; }
+.tree a b { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 600px) { .tree { height: 240px; } }
+.lv { position: relative; height: 64px; margin: 10px 6px 4px; }
+.lv .track { position: absolute; left: 0; right: 0; top: 26px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--red-bg), var(--soft) 50%, var(--green-bg)); }
+.lv .range { position: absolute; top: 24px; height: 10px; margin: 0; border-radius: 5px; background: color-mix(in srgb, var(--blue) 18%, transparent); border: 1px dashed color-mix(in srgb, var(--blue) 50%, transparent); }
+.lv .mk { position: absolute; top: 18px; width: 2px; height: 22px; background: var(--muted); }
+.lv .lb { position: absolute; top: 44px; transform: translateX(-50%); font-size: 11px; color: var(--muted); white-space: nowrap; }
+@media (max-width: 600px) { .lv .lp { display: none; } }
+.wbar { height: 6px; border-radius: 3px; background: var(--soft); min-width: 60px; }
+.wbar i { display: block; height: 100%; border-radius: 3px; background: var(--blue); transition: width .7s var(--ease); }
+.wbar.est i { background: repeating-linear-gradient(45deg, var(--blue), var(--blue) 3px, color-mix(in srgb, var(--blue) 55%, transparent) 3px, color-mix(in srgb, var(--blue) 55%, transparent) 6px); }
+.score { display: inline-flex; gap: 2px; vertical-align: middle; }
+.score i { width: 6px; height: 10px; border-radius: 2px; background: var(--soft); }
+.score i.g { background: var(--green); } .score i.r { background: var(--red); }
+.mv2 { display: grid; grid-template-columns: minmax(0, max-content) minmax(40px, 1fr) max-content; gap: 4px 8px; align-items: center; font-size: 12.5px; }
+.mv2 > span:first-child, .mv2 > span:nth-child(3n+1) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mv2 .b { height: 8px; border-radius: 4px; transition: width .7s var(--ease); }
+.ci { position: relative; height: 12px; border-radius: 6px; background: var(--soft); margin: 6px 0 2px; }
+.ci .span { position: absolute; top: 2px; bottom: 2px; border-radius: 4px; background: color-mix(in srgb, var(--blue) 35%, transparent); }
+.ci .pt { position: absolute; top: -2px; width: 3px; height: 16px; margin-left: -1px; background: var(--blue); border-radius: 2px; }
+.ci .base { position: absolute; top: -4px; width: 0; height: 20px; border-left: 2px dashed var(--amber); }
+.votes { display: inline-flex; gap: 3px; vertical-align: middle; }
+.votes i { width: 10px; height: 10px; border-radius: 3px; background: var(--soft); transition: background .4s; }
+.votes i.g { background: var(--green); } .votes i.r { background: var(--red); }
+.bacc { position: relative; height: 8px; border-radius: 4px; background: var(--soft); min-width: 64px; }
+.bacc i { position: absolute; top: 0; bottom: 0; left: 50%; border-radius: 4px; transition: width .7s var(--ease); }
+.bacc::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; border-left: 2px dashed var(--faint); }
+.hz { font-size: 10.5px; font-weight: 650; padding: 0 5px; border-radius: 5px; background: var(--grey-bg); color: var(--muted); white-space: nowrap; }
+tr.win td { background: color-mix(in srgb, var(--green-bg) 55%, transparent); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px; }
 
 /* ---------- toasts */
 .toasts { position: fixed; right: 16px; bottom: 16px; z-index: 50; display: flex; flex-direction: column; gap: 8px; max-width: min(380px, calc(100vw - 32px)); }
@@ -228,7 +268,7 @@ pre { margin: 6px 0 0; padding: 8px; background: var(--soft); border-radius: 8px
     </div>
   </div>
   <nav class="nav" id="nav" aria-label="Sections">
-    <a href="#s-markets">Markets</a><a href="#s-india">India</a><a href="#s-opt">Options</a><a href="#s-plan">Plan</a>
+    <a href="#s-markets">Markets</a><a href="#s-india">India</a><a href="#s-n50">NIFTY 50</a><a href="#s-eng">5-min engine</a><a href="#s-study">Indicator study</a><a href="#s-opt">Options</a><a href="#s-plan">Plan</a>
     <a href="#s-tm">Time Machine</a><a href="#s-orders">Orders</a><a href="#s-alerts">Alerts</a><a href="#s-pos">Positions</a>
     <a href="#s-log">Decisions</a><a href="#s-scan">Scan</a>
   </nav>
@@ -237,6 +277,9 @@ pre { margin: 6px 0 0; padding: 8px; background: var(--soft); border-radius: 8px
 <main>
   <section class="card s12" id="s-markets"><h2>Markets <small id="mk-meta"></small></h2><div id="clocks"></div></section>
   <section class="card s12" id="s-india"><h2>India: NSE · BSE <small id="india-meta"></small></h2><div id="india"></div></section>
+  <section class="card s12" id="s-n50"><h2>NIFTY 50 by weight: signals, sentiment, next move <small id="n50-meta"></small></h2><div id="n50"></div></section>
+  <section class="card s12" id="s-eng"><h2>5-minute indicator engine: NIFTY <small id="eng-meta"></small></h2><div id="eng"></div></section>
+  <section class="card s12" id="s-study"><h2>Indicator study: which one has called NIFTY <small id="study-meta"></small></h2><div id="study"></div></section>
   <section class="card s12" id="s-opt"><h2>Option chain <small id="opt-meta"></small></h2><div id="opt"></div></section>
   <section class="card s7" id="s-plan"><h2>Trade plan <small id="plan-meta"></small></h2><div id="plan"></div></section>
   <section class="card s5" id="s-tm"><h2>Time Machine <small id="tm-meta"></small></h2><div id="tm"></div></section>
@@ -365,6 +408,7 @@ let MEM = null;
 function changes(s) {
   const now = {
     sig: s.options && s.options.signal ? s.options.signal.action : null,
+    mood: s.nifty50 && s.nifty50.sentiment ? s.nifty50.sentiment.label : null,
     exit: s.options && s.options.trade ? s.options.trade.check.action : null,
     rung: new Set((s.alerts || []).filter((a) => a.rung).map((a) => a.id)),
     open: Object.fromEntries((s.markets || []).map((m) => [m.exchange, m.open])),
@@ -372,6 +416,7 @@ function changes(s) {
   };
   if (MEM && !SNAPSHOT) {
     if (now.sig && now.sig !== MEM.sig && /^BUY|EXIT ALL/.test(now.sig)) toast(`${s.options.symbol} options: ${now.sig}`, /^BUY/.test(now.sig) ? "g" : "r");
+    if (now.mood && MEM.mood && now.mood !== MEM.mood) toast(`NIFTY sentiment: ${MEM.mood} → ${now.mood}`, /BULL/.test(now.mood) ? "g" : /BEAR/.test(now.mood) ? "r" : "");
     if (now.exit === "EXIT" && MEM.exit !== "EXIT") toast(`Tracked option trade: EXIT. ${s.options.trade.check.reasons[0]}`, "r");
     for (const a of s.alerts || []) if (a.rung && !MEM.rung.has(a.id)) toast(`Alert rang: ${a.symbol || "market"} ${a.type}${a.price ? " " + a.price : ""}`, "a");
     for (const [ex, o] of Object.entries(now.open)) if (MEM.open[ex] !== undefined && MEM.open[ex] !== o) toast(`${ex} is now ${o ? "open" : "closed"}`, o ? "g" : "");
@@ -452,6 +497,183 @@ function renderIndia(d) {
   return `<div class="tiles">${tiles}</div>${breadth}
     ${d.stocks.length ? `<div class="scroll"><table><thead><tr><th>Stock</th><th class="hide-sm">Today</th><th class="num">NSE</th><th class="num">Change</th><th class="num hide-sm">BSE</th><th class="num hide-sm">NSE − BSE</th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}
     <p class="note">Sorted by today's move. Chips read the 5-minute bars: the 15-minute opening range, VWAP and RSI(14). Stocks from ${d.source === "config" ? "your config (dashboard.india_watch)" : d.source === "--india" ? "--india" : "the default list; set dashboard.india_watch in trader/config.json to choose"}, plus your plan and NSE positions. BSE is for comparison; the skills trade on NSE.</p>`;
+}
+
+function ratioBar(r, base) {
+  if (!r || r.ratio == null) return `<span class="sub">not enough calls</span>`;
+  const pc = (v) => (v * 100).toFixed(1) + "%";
+  return `<div class="ci" title="95% Wilson interval ${pc(r.low)}–${pc(r.high)}${base != null ? "; dashed line: the base rate " + pc(base) : ""}">
+      <div class="span" style="left:${r.low * 100}%;width:${(r.high - r.low) * 100}%"></div><div class="pt" style="left:${r.ratio * 100}%"></div>
+      ${base != null ? `<div class="base" style="left:${base * 100}%"></div>` : ""}</div>
+    <div class="sub"><strong style="color:var(--ink)">${pc(r.ratio)}</strong> right · ${r.hits} of ${r.n} · 95% ${pc(r.low)}–${pc(r.high)}${base != null ? ` · base ${pc(base)}` : ""}</div>`;
+}
+function scoreDots(s, max = 4) {
+  if (s == null) return "";
+  return `<span class="score" title="score ${s > 0 ? "+" : ""}${s} of ±${max}">${Array.from({length: max * 2}, (_, i) => {
+    const v = i - max + (i >= max ? 1 : 0);
+    return `<i class="${v < 0 && s <= v ? "r" : v > 0 && s >= v ? "g" : ""}"></i>`; }).join("")}</span>`;
+}
+function heat(p) {
+  if (p == null) return "var(--faint)";
+  const a = Math.min(1, Math.abs(p) / 3), base = p >= 0 ? "17, 128, 74" : "192, 38, 26";
+  return `rgba(${base}, ${(0.35 + 0.65 * a).toFixed(2)})`;
+}
+function renderNifty(d) {
+  if (!d) { $("n50-meta").textContent = ""; return `<div class="empty">Off (no live quotes, or "dashboard": {"nifty": false}).</div>`; }
+  if (d.error) { $("n50-meta").textContent = ""; return `<div class="warn">${esc(d.error)}</div>`; }
+  const n = d.nifty, s = d.sentiment, f = (v) => money(v, "nse", true), bt = d.backtest || {}, cl = d.call;
+  $("n50-meta").textContent = `session ${d.session} · weights: NSE factsheet ${d.weights_as_of}, drifted by price`;
+  const kind = /BULL/.test(s.label) ? "green" : /BEAR/.test(s.label) ? "red" : "grey";
+  const pos = ((s.score + 1) / 2 * 100).toFixed(1);
+  const head = `<div class="nhead">
+    <div class="tile"><div class="row"><strong>NIFTY 50</strong><span class="sub">60 sessions</span></div>
+      <div class="big">${N("n50-px", n.price, "pts")}</div><div>${chg("n50", {change: n.change, pct: n.change_pct}, true)}</div>
+      ${spark("n50-60d", n.spark, null)}
+      <div class="chips">${chip("RSI " + (n.rsi ?? "–"))}${n.ema20 ? chip(n.price > n.ema20 ? "> EMA20" : "< EMA20", n.price > n.ema20 ? "g" : "r", "EMA20 " + n.ema20) : ""}${n.ema50 ? chip(n.price > n.ema50 ? "> EMA50" : "< EMA50", n.price > n.ema50 ? "g" : "r", "EMA50 " + n.ema50) : ""}${n.atr ? chip("ATR " + Math.round(n.atr), "", "average true range, 14 sessions") : ""}</div></div>
+    <div class="tile"><div class="row"><strong>Market sentiment</strong>${badge(s.label, kind)}</div>
+      <div class="meter" aria-label="sentiment ${s.score}"><i data-g="n50-meter:left" style="left:${pos}%"></i></div>
+      <div class="sub row"><span>bearish</span><span>score ${N("n50-s", s.score, "dp2")}</span><span>bullish</span></div>
+      <div class="note">stocks ${FMT.dp2(s.stocks)} · NIFTY ${FMT.dp2(s.nifty)} · VIX ${s.vix > 0 ? "+" : ""}${s.vix}</div>
+      ${bt.index ? `<div class="note">This label's track record as a next-day call:</div>${ratioBar(bt.index, bt.base_up)}` : ""}</div>
+    <div class="tile"><div class="row"><strong>Next session call</strong>${cl ? badge(cl.direction, cl.direction === "UP" ? "green" : cl.direction === "DOWN" ? "red" : "amber") : ""}</div>
+      ${cl ? `<div class="note">${cl.edge ? `Rule: ${esc(cl.rule)}.` : `No call: the best rule (${esc(cl.rule)}) did not beat the base rate on sessions it never saw. It would say ${esc(cl.raw)}.`}</div>
+        <div class="note">On unseen sessions:</div>${ratioBar(cl.test, cl.test_base)}` : `<div class="note">Needs the backtest.</div>`}</div>
+    <div class="tile"><div class="row"><strong>Volume and breadth</strong></div>
+      <div class="big">${N("n50-vol", d.volume.ratio, "dp2")}<span class="sub">× avg value</span></div>
+      <div class="note">traded value vs its 20-day average</div>
+      <div class="breadth" style="margin-top:8px"><i class="g" data-g="n50-wu:width" style="width:${d.breadth.weight_up}%"></i><i class="r" data-g="n50-wd:width" style="width:${100 - d.breadth.weight_up}%"></i></div>
+      <div class="sub">${d.breadth.weight_up.toFixed(1)}% of the index weight rose · ${d.breadth.up} up, ${d.breadth.down} down · ${badge(d.breadth.buy + " BUY", "green")} ${badge(d.breadth.sell + " SELL", "red")}</div></div>
+  </div>`;
+  // next move: the pivot ladder with the ATR range and the price
+  const p = d.pivots, pl = d.plan, lv = [["S2", p.S2], ["S1", p.S1], ["P", p.P], ["R1", p.R1], ["R2", p.R2]];
+  const lo = Math.min(p.S2, n.price, pl.range ? pl.range[0] : p.S2), hi = Math.max(p.R2, n.price, pl.range ? pl.range[1] : p.R2);
+  const pad = (hi - lo) * 0.04 || 1, x = (v) => ((v - lo + pad) / (hi - lo + 2 * pad) * 100).toFixed(2) + "%";
+  const move = `<div class="sig${pl.side === "LONG" ? " hot" : pl.side === "SHORT" ? " cold" : ""}" style="margin-bottom:14px">
+    <div class="row"><span><strong>Next move plan</strong> ${badge(pl.side === "NONE" ? "WAIT" : pl.side, pl.side === "LONG" ? "green" : pl.side === "SHORT" ? "red" : "amber")}</span><span class="sub">${pl.range ? `ATR range ${f(pl.range[0])} – ${f(pl.range[1])}` : ""}</span></div>
+    <div class="lv">${pl.range ? `<div class="range" style="left:${x(pl.range[0])};width:calc(${x(pl.range[1])} - ${x(pl.range[0])})"></div>` : `<div class="track"></div>`}
+      ${lv.map(([k, v]) => `<div class="mk" style="left:${x(v)}"></div><div class="lb" style="left:${x(v)}">${k}<span class="lp"> ${Math.round(v)}</span></div>`).join("")}
+      <div class="mv" data-g="n50-dot:left" style="left:${x(n.price)}"><div class="dot2" style="top:22px"></div><div class="now" style="top:0">${f(n.price)}</div></div></div>
+    <div>${esc(pl.text)}</div>
+    ${pl.tested ? `<div class="${pl.tested.edge ? "note" : "warn"}" style="margin-top:6px">${pl.tested.edge ? "The sentiment behind this bias has beaten its base rate" : `Context, not an edge: the sentiment behind this bias was right ${(pl.tested.ratio * 100).toFixed(1)}% of the time as a next-day call (base ${(pl.tested.base * 100).toFixed(1)}%).`}</div>` : ""}
+    ${n.intraday ? `<div class="chips" style="margin-top:6px">${n.intraday.or_pos ? chip("ORB " + n.intraday.or_pos, n.intraday.or_pos === "above" ? "g" : n.intraday.or_pos === "below" ? "r" : "", `opening range ${n.intraday.or_low}–${n.intraday.or_high}`) : ""}${chip("last bar " + n.intraday.time)}</div>` : ""}
+    ${d.orb && d.orb.trades ? `<div class="note">The opening-range breakout on NIFTY, last ${d.orb.days} days: ${d.orb.trades} trades, avg ${d.orb.avg_R > 0 ? "+" : ""}${d.orb.avg_R}R</div>${ratioBar({ratio: d.orb.win_ratio, low: d.orb.low, high: d.orb.high, hits: d.orb.target + d.orb.time_win, n: d.orb.trades}, 0.5)}` : ""}
+  </div>`;
+  // the weight heatmap: squarified treemap tiles computed on the server
+  const tree = `<div class="tree" role="img" aria-label="NIFTY 50 heatmap sized by weight">${d.stocks.filter((r) => r.tile).map((r) => {
+    const [tx, ty, tw, th] = r.tile, narrow = innerWidth < 600, big = tw * th > (narrow ? 260 : 110) && tw > (narrow ? 18 : 9);
+    return `<a style="left:${tx}%;top:${ty}%;width:${tw}%;height:${th}%;background:${heat(r.change_pct)}" title="${esc(r.name)} · weight ${r.weight}%${r.weight_source === "estimated" ? " (est.)" : ""} · ${r.change_pct != null ? (r.change_pct > 0 ? "+" : "") + r.change_pct + "%" : "–"} · ${r.points > 0 ? "+" : ""}${r.points} pts · ${r.signal}">
+      ${tw * th > (narrow ? 60 : 22) && tw > (narrow ? 9 : 4) ? `<b>${esc(r.symbol)}</b>${big ? `${r.weight}% · ${r.change_pct > 0 ? "+" : ""}${r.change_pct}%` : ""}` : ""}</a>`; }).join("")}</div>`;
+  const mx = Math.max(1, ...[...d.movers.lifting, ...d.movers.dragging].map((m) => Math.abs(m.points)));
+  const mv = (list, cls) => list.map((m) => `<span>${esc(m.symbol)}</span><div><div class="b" style="width:${(Math.abs(m.points) / mx * 100).toFixed(1)}%;background:var(--${cls})"></div></div><span class="num ${cls === "green" ? "up" : "down"}">${m.points > 0 ? "+" : ""}${m.points.toFixed(1)}</span>`).join("");
+  const movers = `<div><div class="sub" style="margin-bottom:6px">Points added to NIFTY today (weight × move)</div>
+    <div class="mv2">${mv(d.movers.lifting, "green")}${mv(d.movers.dragging, "red")}</div>
+    <p class="note">Showing the ${d.shown.count} stocks of ${d.show_min}%+ weight: ${d.shown.weight.toFixed(1)}% of the index, ${d.shown.points > 0 ? "+" : ""}${d.shown.points.toFixed(1)} points today. The sentiment still reads all 50.</p></div>`;
+  const wmax = d.stocks[0] ? d.stocks[0].weight : 1;
+  const row = (r) => r.error ? `<tr><td>${esc(r.symbol)}</td><td colspan="7" class="sub">no data</td></tr>` : `<tr>
+      <td><strong>${esc(r.symbol)}</strong><div class="sub">${esc(r.sector)}</div></td>
+      <td><div class="row"><span class="num">${r.weight.toFixed(2)}%</span>${r.weight_source === "estimated" ? `<span class="sub" title="estimated: NSE publishes the top 10 only">est.</span>` : ""}</div><div class="wbar${r.weight_source === "estimated" ? " est" : ""}"><i data-g="w-${esc(r.symbol)}:width" style="width:${(r.weight / wmax * 100).toFixed(1)}%"></i></div></td>
+      <td class="num">${N("w-p" + r.symbol, r.price, "inr")}<div class="${r.change_pct >= 0 ? "up" : "down"}">${N("w-c" + r.symbol, r.change_pct, "pct")}</div></td>
+      <td class="num ${r.points >= 0 ? "up" : "down"}">${N("w-pt" + r.symbol, r.points, "spts")}</td>
+      <td class="num hide-sm">${FMT.int(r.volume)}<div class="sub">${r.rvol != null ? r.rvol.toFixed(2) + "× avg" : "–"}</div></td>
+      <td class="hide-md">${tech(r.intraday ? {or_pos: r.intraday.or_pos, vs_vwap: r.intraday.vs_vwap, vwap: r.intraday.vwap, rsi: r.rsi, or: r.intraday.or_high ? {low: r.intraday.or_low, high: r.intraday.or_high} : null} : {rsi: r.rsi}, true)}${r.intraday && r.intraday.rvol ? `<div class="sub">${r.intraday.rvol}× vol by ${esc(r.intraday.time)}</div>` : ""}</td>
+      <td>${scoreDots(r.score)}</td>
+      <td>${badge(r.signal, r.signal === "BUY" ? "green" : r.signal === "SELL" ? "red" : "grey")}</td></tr>`;
+  const thead = `<thead><tr><th>Stock</th><th>Weight</th><th class="num">Price</th><th class="num">Points</th><th class="num hide-sm">Volume</th><th class="hide-md">Intraday</th><th>Score</th><th>Signal</th></tr></thead>`;
+  const table = `<div class="scroll"><table>${thead}<tbody>${d.stocks.map(row).join("")}</tbody></table></div>`;
+  // the track record
+  const ranked = (bt.ranked || []).map((c) => `<tr><td>${esc(c.text)}${bt.chosen && c.id === bt.chosen.id ? " " + badge("chosen", "blue") : ""}</td><td class="num">${c.train.ratio != null ? (c.train.ratio * 100).toFixed(1) + "%" : "–"} <span class="sub">n=${c.train.n}</span></td><td class="num">${c.test.ratio != null ? (c.test.ratio * 100).toFixed(1) + "%" : "–"} <span class="sub">n=${c.test.n}</span></td></tr>`).join("");
+  const track = bt.index ? `<div class="grid2" style="margin-top:14px">
+    <div><strong>Success ratio</strong> <span class="sub">${bt.from} to ${bt.to}, ${bt.sessions} sessions</span>
+      <div class="note" style="margin-top:8px">Sentiment label as a next-day call (a call on ${(bt.coverage * 100).toFixed(0)}% of days)</div>${ratioBar(bt.index, bt.base_up)}
+      <div class="note" style="margin-top:8px">Stock BUY: next day up</div>${ratioBar(bt.stock_buy, bt.stock_base_up)}
+      <div class="note" style="margin-top:8px">Stock SELL: next day down</div>${ratioBar(bt.stock_sell, bt.stock_base_up != null ? 1 - bt.stock_base_up : null)}
+      <p class="note">${esc(bt.note)}. The dashed line is the base rate a signal has to beat.</p></div>
+    <div><strong>Rule selection</strong> <span class="sub">walk-forward: ranked on sessions to ${esc(bt.split)}, tested after</span>
+      <div class="scroll"><table><thead><tr><th>Rule (of ${bt.candidates})</th><th class="num">Train</th><th class="num">Unseen</th></tr></thead><tbody>${ranked}</tbody></table></div>
+      <p class="note">${bt.chosen && bt.chosen.edge ? "The chosen rule beat the base rate on sessions it never saw." : "No rule held up on unseen sessions, so there is no next-session call. A rule that looks good only on the sessions it was picked from is overfitted."}</p></div>
+  </div>` : "";
+  return `${head}${move}<div class="grid2" style="margin-bottom:14px">${tree}${movers}</div>${table}${track}
+    <p class="note">Stocks under ${d.show_min}% weight are not listed. Weights: the top 10 and the sector totals are NSE's (factsheet ${esc(d.weights_as_of)}); the other 40 are estimates (striped bars) within their sector's official total, none above the official #10. Scores read daily bars: trend (EMA20/50), RSI(14), where the close sits in the range, and volume against its 20-day average; BUY at +3, SELL at −3. Intraday chips are confirmation only. Rule-based tooling, not financial advice.</p>`;
+}
+
+function renderEngine([e, tested, opt]) {
+  if (!e) { $("eng-meta").textContent = ""; return `<div class="empty">Off (no live quotes, or "dashboard": {"engine": false}).</div>`; }
+  if (e.error) { $("eng-meta").textContent = ""; return `<div class="warn">${esc(e.error)}</div>`; }
+  $("eng-meta").textContent = `last candle ${e.candle}${e.live ? "" : " · market closed"} · volume from ${e.volume_source || "none"}`;
+  const kind = /BULL/.test(e.bias) ? "green" : /BEAR/.test(e.bias) ? "red" : "grey";
+  const dots = (e.rows.filter((r) => r.vote).map((r) => r.vote)).sort((a, b) => b - a);
+  const votes = `<span class="votes" title="${e.bull} bullish, ${e.bear} bearish of 8">${dots.map((v) => `<i class="${v > 0 ? "g" : "r"}"></i>`).join("")}${Array.from({length: Math.max(0, 8 - dots.length)}, () => "<i></i>").join("")}</span>`;
+  const head = `<div class="nhead">
+    <div class="tile"><div class="row"><strong>NIFTY 5-minute</strong><span class="sub">${esc(e.candle.slice(11))}</span></div>
+      <div class="big">${N("eng-px", e.price, "pts")}</div>
+      <div class="sub">VWAP ${e.vwap_line != null ? money(e.vwap_line, "nse", true) : "–"}${e.vwap_line != null ? ` · ${e.price > e.vwap_line ? "above" : "below"}` : ""}</div>
+      ${spark("eng-spark", e.spark, e.vwap_line)}</div>
+    <div class="tile"><div class="row"><strong>Signal engine</strong>${badge(e.bias, kind)}</div>
+      <div style="margin:10px 0 6px">${votes}</div>
+      <div class="sub">${e.bull} bullish · ${e.bear} bearish of 8 directional checks · score ${N("eng-score", e.score, "int")}</div>
+      <div style="margin-top:8px">${badge(e.setup_text, e.setup > 0 ? "green" : e.setup < 0 ? "red" : "grey")}</div>
+      <div class="note">Setup: above VWAP, EMA 9 > 20, RSI > 50, ADX > 20, volume above average (or the mirror).</div></div>
+    <div class="tile"><div class="row"><strong>Risk filters</strong>${e.risks.length ? badge(e.risks.length + " flagged", "amber") : badge("clear", "green")}</div>
+      ${e.risks.length ? `<ul class="note" style="padding-left:16px;margin:6px 0">${e.risks.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>` : `<div class="note">ADX, volume, RSI extremes, Bollinger width and the clock are all clear.</div>`}
+      ${e.stop.atr ? `<div class="note">ATR stop (1.5×): long ${f2(e.stop.long)} · short ${f2(e.stop.short)}</div>` : ""}</div>
+    <div class="tile"><div class="row"><strong>What the study found</strong></div>
+      ${tested ? `<div class="note">This exact setup on hourly NIFTY bars, ${tested.test.clusters || "?"} unseen days: NIFTY went the <strong style="color:var(--ink)">${tested.dir < 0 ? "opposite" : "same"}</strong> way by the close ${(tested.test.balanced * 100).toFixed(1)}% of the time (balanced; t ${tested.test.t}).</div>
+        <div class="note">${tested.dir < 0 ? "Read a full bullish setup as a stretched move, not a fresh entry." : ""}</div>` : `<div class="note">The study is still loading.</div>`}
+      ${opt ? `<div class="note" style="margin-top:6px">Options (${esc(opt.symbol)}): PCR ${opt.pcr ?? "–"} · max pain ${opt.max_pain != null ? f2(opt.max_pain) : "–"}</div>` : `<div class="note" style="margin-top:6px">Options: connect the chain for PCR, OI and max pain.</div>`}</div>
+  </div>`;
+  const table = `<div class="scroll"><table><thead><tr><th>Indicator</th><th class="num">Result</th><th>Signal</th><th class="hide-sm">Reading</th><th class="hide-md">Formula</th></tr></thead><tbody>
+    ${e.rows.map((r) => `<tr><td><strong>${esc(r.name)}</strong></td><td class="num">${typeof r.value === "number" ? N("eng-" + r.key, r.value, Math.abs(r.value) >= 1000 ? "pts" : "dp2") : esc(r.value ?? "–")}</td>
+      <td>${badge(r.signal, r.kind === "g" ? "green" : r.kind === "r" ? "red" : r.kind === "a" ? "amber" : "grey")}</td>
+      <td class="sub hide-sm">${esc(r.detail)}</td><td class="mono hide-md" style="font-size:11px;color:var(--muted)">${esc(r.formula)}</td></tr>`).join("")}
+  </tbody></table></div>`;
+  return head + table + `<p class="note">Every indicator recalculates on each new 5-minute candle (the page polls every 15 s, the candles every 60 s). NIFTY has no volume of its own, so VWAP, the volume ratio and OBV use NIFTYBEES volume on the same candles. Confirmation signals, not entries: check the stop, the size and the option's liquidity first. Not financial advice.</p>`;
+}
+const f2 = (v) => money(v, "nse", true);
+
+function renderStudy(d) {
+  if (!d) { $("study-meta").textContent = ""; return `<div class="empty">Off (no live quotes, or "dashboard": {"study": false}).</div>`; }
+  if (d.error) { $("study-meta").textContent = ""; return `<div class="warn">${esc(d.error)}</div>`; }
+  const sp = d.span;
+  $("study-meta").textContent = `${d.tested} rules · daily ${sp.from} to ${sp.to} · ranked on ${sp.split} onward`;
+  const b = d.best, lv = d.live, pc = (x) => x == null ? "–" : (x * 100).toFixed(1) + "%";
+  const hz = (x) => `<span class="hz">${x.horizon === "to close" ? (x.id.startsWith("h_") ? "hourly → close" : "5-min → close") : x.horizon === "1d" ? "next day" : "2 days"}</span>`;
+  const best = b ? `<div class="sig ${b.edge ? "hot" : ""}" style="margin-bottom:14px">
+    <div class="row"><span><strong>Most accurate on unseen data</strong> ${b.edge ? badge("passes the bar", "green") : badge("no reliable edge", "amber")}</span>${hz(b)}</div>
+    <div style="margin:6px 0;font-size:15px"><strong>${b.dir < 0 ? "Fade: " : ""}${esc(b.text)}</strong></div>
+    <dl class="kv"><dt>Balanced accuracy</dt><dd>${pc(b.test.balanced)} <span class="sub">(50% is a coin flip)</span></dd>
+      <dt>Right</dt><dd>${pc(b.test.ratio)} of ${b.test.n} calls <span class="sub">(always guessing the common side: ${pc(b.test.base)})</span></dd>
+      <dt>Return spread</dt><dd>${b.test.spread != null ? (b.test.spread > 0 ? "+" : "") + b.test.spread.toFixed(3) + "%" : "–"} per call · t ${b.test.t}${b.test.clusters ? ` over ${b.test.clusters} days` : ""}</dd>
+      ${lv ? `<dt>Now</dt><dd>${lv.direction === "NONE" ? "no call" : `leans <strong class="${lv.direction === "UP" ? "up" : "down"}">${lv.direction}</strong>`} <span class="sub">(bar ${esc(lv.bar)}${lv.active ? "" : "; outside its " + esc(lv.window) + ", so not active"})</span></dd>` : ""}
+    </dl>
+    <p class="note">${d.tested} rules tested: about ${d.lucky_expected} would pass t > 2 by luck alone, which is why the bar is the unseen data, a day-clustered t of 2+ and balanced accuracy over 52%. A small edge (a few points above 50%) is what an honest index study finds.</p></div>` : "";
+  const t = d.tally, r = d.readout;
+  const read = `<div class="nhead">
+    <div class="tile"><div class="row"><strong>Today, daily bars</strong></div>
+      <div class="breadth" style="margin-top:10px"><i class="g" style="width:${t.bullish / (t.bullish + t.bearish + t.neutral) * 100}%"></i><i class="f" style="width:${t.neutral / (t.bullish + t.bearish + t.neutral) * 100}%"></i><i class="r" style="width:${t.bearish / (t.bullish + t.bearish + t.neutral) * 100}%"></i></div>
+      <div class="sub">${t.bullish} up · ${t.neutral} no call · ${t.bearish} down (of ${t.bullish + t.bearish + t.neutral} daily rules)</div></div>
+    <div class="tile"><div class="row"><strong>Trend</strong></div><div class="chips">
+      ${["9", "20", "50", "200"].map((k) => chip("EMA " + k + (r.close > r.ema[k] ? " ↑" : " ↓"), r.close > r.ema[k] ? "g" : "r", "EMA " + k + " " + r.ema[k])).join("")}
+      ${chip("ADX " + r.adx, r.adx > 25 ? "g" : "", "+DI " + r.plus_di + " / -DI " + r.minus_di)}${chip("Supertrend " + (r.supertrend_dir > 0 ? "green" : "red"), r.supertrend_dir > 0 ? "g" : "r", "" + r.supertrend)}</div></div>
+    <div class="tile"><div class="row"><strong>Momentum</strong></div><div class="chips">
+      ${chip("RSI " + r.rsi, r.rsi > 70 || r.rsi < 30 ? "a" : r.rsi > 50 ? "g" : "r")}${chip("MACD " + (r.macd > r.macd_signal ? "> signal" : "< signal"), r.macd > r.macd_signal ? "g" : "r", "hist " + r.macd_hist)}${chip("Stoch " + r.stoch_k, r.stoch_k > 80 || r.stoch_k < 20 ? "a" : "")}</div></div>
+    <div class="tile"><div class="row"><strong>Volatility</strong></div><div class="chips">
+      ${chip("%B " + r.bb_pctb, r.bb_pctb > 1 || r.bb_pctb < 0 ? "a" : "")}${chip("ATR " + d.atr.atr + " (" + d.atr.atr_pct + "%)")}</div>
+      <div class="note">The next close stayed within 1× ATR on ${(d.atr.inside["1.0"] * 100).toFixed(0)}% of ${d.atr.n} days, within 1.5× on ${(d.atr.inside["1.5"] * 100).toFixed(0)}%.</div></div>
+  </div>`;
+  const rowh = (x, win) => {
+    const bal = x.test.balanced ?? 0.5, w = Math.min(50, Math.abs(bal - 0.5) * 500);
+    return `<tr class="${win ? "win" : ""}"><td>${x.dir < 0 ? `<span class="sub">fade:</span> ` : ""}${esc(x.text)} <span class="sub">${esc(x.group)}</span></td><td class="hide-sm">${hz(x)}</td>
+      <td><div class="bacc" title="balanced accuracy on unseen data ${pc(bal)}"><i style="${bal >= 0.5 ? "left:50%" : `left:${50 - w}%`};width:${w}%;background:var(--${bal >= 0.5 ? "green" : "red"})"></i></div><div class="sub">${pc(bal)}</div></td>
+      <td class="num">${pc(x.test.ratio)}<div class="sub">base ${pc(x.test.base)}</div></td><td class="num hide-md">${x.test.n}${x.test.clusters ? `<div class="sub">${x.test.clusters} days</div>` : ""}</td>
+      <td class="num ${x.test.t >= 2 ? "up" : ""}">${x.test.t ?? "–"}</td>
+      <td>${x.edge ? badge("edge", "green") : `<span class="sub">no</span>`}</td>
+      <td>${x.now ? `<span class="${x.now > 0 ? "up" : "down"}">${x.now > 0 ? "▲" : "▼"}</span>` : `<span class="sub">·</span>`}</td></tr>`;
+  };
+  const head = `<thead><tr><th>Rule</th><th class="hide-sm">Horizon</th><th>Balanced (unseen)</th><th class="num">Right</th><th class="num hide-md">Calls</th><th class="num">t</th><th>Edge</th><th>Now</th></tr></thead>`;
+  const rows = d.rows || [];
+  const table = `<div class="scroll"><table>${head}<tbody>${rows.slice(0, 12).map((x, i) => rowh(x, i === 0 && x.edge)).join("")}</tbody></table></div>
+    <details><summary>All ${rows.length} rules</summary><div class="scroll"><table>${head}<tbody>${rows.slice(12).map((x) => rowh(x, false)).join("")}</tbody></table></div></details>`;
+  return best + read + table + `<p class="note">Each rule's direction (follow or fade) was set on the first 60% of the data; every number here is on the last 40%, which it never saw. Intraday t is computed over days, not calls. Not replayable without option-chain history: ${d.not_replayable.join(", ")} (shown live in the option chain). Rule-based study, not financial advice.</p>`;
 }
 
 function renderOptions(o) {
@@ -651,6 +873,10 @@ function render(s) {
   section("clocks", s.markets, renderClocks);
   $("s-india").hidden = !s.india;
   if (s.india) section("india", s.india, renderIndia);
+  section("n50", s.nifty50, renderNifty);
+  section("eng", [s.engine, s.study ? (s.study.rows || []).find((x) => x.id === "h_setup") || null : null,
+                  s.options && s.options.analysis ? {pcr: s.options.analysis.pcr, max_pain: s.options.analysis.max_pain, symbol: s.options.symbol} : null], renderEngine);
+  section("study", s.study, renderStudy);
   section("opt", s.options, renderOptions);
   section("plan", s.plan, renderPlan);
   section("tm", s.timemachine, renderTM);
@@ -695,7 +921,7 @@ function schedule() {
   document.querySelectorAll("main .card").forEach((c, i) => { c.style.setProperty("--i", i); c.classList.add("in"); });
   // the entrance is decoration: if the browser holds animations back (a hidden tab), never leave cards invisible
   setTimeout(() => document.querySelectorAll("main .card.in").forEach((c) => c.classList.remove("in")), 1600);
-  for (const id of ["clocks", "india", "opt", "plan", "tm", "orders", "alerts", "positions", "log", "scan"]) { $(id).innerHTML = skel(id === "india" || id === "opt" ? 4 : 3); LAST.set(id, "__skel__"); }
+  for (const id of ["clocks", "india", "n50", "eng", "study", "opt", "plan", "tm", "orders", "alerts", "positions", "log", "scan"]) { $(id).innerHTML = skel(["india", "opt", "n50", "eng", "study"].includes(id) ? 4 : 3); LAST.set(id, "__skel__"); }
   let t = null;
   try { t = localStorage.getItem("trader-theme"); } catch (e) {}
   if (t) document.documentElement.dataset.theme = t;
