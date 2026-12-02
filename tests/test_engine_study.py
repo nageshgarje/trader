@@ -148,6 +148,18 @@ class Scoring(unittest.TestCase):
         self.assertIsNotNone(clus["t"])
 
 
+class IndexOutcome(unittest.TestCase):
+    def test_intraday_rules_are_scored_on_the_index_not_the_etf(self):
+        d = datetime.date(2026, 11, 30)
+        etf = fives(d, [100 + 0.1 * k for k in range(75)])            # the ETF drifts up all day
+        idx = fives(d, [24000 - 2.0 * k for k in range(75)])          # NIFTY itself falls
+        own, _ = study.study_intraday(etf)
+        mixed, _ = study.study_intraday(etf, px=idx)
+        r_own = next(x for x in own if x["id"] == "i_vwap")["all"]
+        r_idx = next(x for x in mixed if x["id"] == "i_vwap")["all"]
+        self.assertEqual((r_own["ratio"], r_idx["ratio"]), (1.0, 0.0))
+
+
 class Refresh(unittest.TestCase):
     def test_stale_value_is_served_while_the_next_one_is_computed(self):
         import threading

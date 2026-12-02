@@ -197,6 +197,16 @@ pre { margin: 6px 0 0; padding: 8px; background: var(--soft); border-radius: 8px
 .gauge i.g { background: var(--green); } .gauge i.r { background: var(--red); }
 
 /* ---------- NIFTY 50 by weight */
+/* ---------- paper test and sizer */
+.sizer { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 12px; margin: 4px 0 12px; }
+.sizer label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.sizer input { font: inherit; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 10px; width: 100%; transition: border-color .15s; }
+.sizer input:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; border-color: transparent; }
+.sizeout { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.prules { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.prules .tile dl.kv { margin: 8px 0 0; }
+.subh { font-size: 13px; margin: 18px 0 8px; }
 .nhead { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .meter { position: relative; height: 10px; border-radius: 5px; margin: 10px 0 4px;
   background: linear-gradient(90deg, var(--red) 0%, color-mix(in srgb, var(--red) 35%, var(--soft)) 32%, var(--soft) 45%, var(--soft) 55%, color-mix(in srgb, var(--green) 35%, var(--soft)) 68%, var(--green) 100%); }
@@ -268,7 +278,7 @@ tr.win td { background: color-mix(in srgb, var(--green-bg) 55%, transparent); }
     </div>
   </div>
   <nav class="nav" id="nav" aria-label="Sections">
-    <a href="#s-markets">Markets</a><a href="#s-india">India</a><a href="#s-n50">NIFTY 50</a><a href="#s-eng">5-min engine</a><a href="#s-study">Indicator study</a><a href="#s-opt">Options</a><a href="#s-plan">Plan</a>
+    <a href="#s-markets">Markets</a><a href="#s-india">India</a><a href="#s-n50">NIFTY 50</a><a href="#s-eng">5-min engine</a><a href="#s-study">Indicator study</a><a href="#s-paper">Paper test</a><a href="#s-opt">Options</a><a href="#s-plan">Plan</a>
     <a href="#s-tm">Time Machine</a><a href="#s-orders">Orders</a><a href="#s-alerts">Alerts</a><a href="#s-pos">Positions</a>
     <a href="#s-log">Decisions</a><a href="#s-scan">Scan</a>
   </nav>
@@ -280,6 +290,15 @@ tr.win td { background: color-mix(in srgb, var(--green-bg) 55%, transparent); }
   <section class="card s12" id="s-n50"><h2>NIFTY 50 by weight: signals, sentiment, next move <small id="n50-meta"></small></h2><div id="n50"></div></section>
   <section class="card s12" id="s-eng"><h2>5-minute indicator engine: NIFTY <small id="eng-meta"></small></h2><div id="eng"></div></section>
   <section class="card s12" id="s-study"><h2>Indicator study: which one has called NIFTY <small id="study-meta"></small></h2><div id="study"></div></section>
+  <section class="card s12" id="s-paper"><h2>Paper test and position size <small id="paper-meta"></small></h2><div id="paper"></div>
+    <h3 class="subh">Position size <span class="sub">(saved in this browser only)</span></h3>
+    <form class="sizer" id="sizer" onsubmit="return false">
+      <label>Capital (₹)<input id="z-cap" type="number" inputmode="decimal" min="0" step="1000" value="500000"></label>
+      <label>Risk per trade (%)<input id="z-risk" type="number" inputmode="decimal" min="0.1" max="5" step="0.1" value="1"></label>
+      <label>Stop distance (points)<input id="z-stop" type="number" inputmode="decimal" min="1" step="1" placeholder="paper test stop"></label>
+      <label>Daily loss limit (%)<input id="z-day" type="number" inputmode="decimal" min="0.1" max="10" step="0.1" value="2"></label>
+    </form>
+    <div id="sizer-out"></div></section>
   <section class="card s12" id="s-opt"><h2>Option chain <small id="opt-meta"></small></h2><div id="opt"></div></section>
   <section class="card s7" id="s-plan"><h2>Trade plan <small id="plan-meta"></small></h2><div id="plan"></div></section>
   <section class="card s5" id="s-tm"><h2>Time Machine <small id="tm-meta"></small></h2><div id="tm"></div></section>
@@ -676,6 +695,66 @@ function renderStudy(d) {
   return best + read + table + `<p class="note">Each rule's direction (follow or fade) was set on the first 60% of the data; every number here is on the last 40%, which it never saw. Intraday t is computed over days, not calls. Not replayable without option-chain history: ${d.not_replayable.join(", ")} (shown live in the option chain). Rule-based study, not financial advice.</p>`;
 }
 
+// ---------- paper test
+const PSTATE = {waiting: ["waiting", "grey"], watching: ["watching", "grey"], none: ["no trade today", "grey"], no_session: ["no session", "grey"],
+  open: ["OPEN", "blue"], closed: ["closed", "grey"]};
+function pstats(key, s) {
+  if (!s || !s.n) return `<dd class="sub">no trades yet</dd>`;
+  return `<dd>${N(key + "-net", s.net_pts, "spts", s.net_pts > 0 ? "up" : s.net_pts < 0 ? "down" : "")} <span class="sub">(${FMT.sinr(s.net_rs)} a lot)</span>
+    <div class="sub">${s.n} trades · win ${(s.win_rate * 100).toFixed(0)}% · avg ${FMT.spts(s.avg_pts)} · max drawdown ${FMT.pts(s.max_dd_pts)} · t ${s.t ?? "–"}</div></dd>`;
+}
+function renderPaper(d) {
+  if (!d) { $("paper-meta").textContent = ""; return `<div class="empty">Off (no live quotes, or "dashboard": {"paper_test": false}).</div>`; }
+  if (d.error) { $("paper-meta").textContent = ""; return `<div class="warn">${esc(d.error)}</div>`; }
+  $("paper-meta").textContent = `from ${d.start} · 1 lot = ${d.lot} · round trip ${FMT.inr(d.example_cost.total)} (${(d.example_cost.total / d.lot).toFixed(1)} pts)`;
+  const cards = d.rules.map((r) => {
+    const t = r.today, [lab, kind] = PSTATE[t.state] || [t.state, "grey"], tr = t.trade;
+    const now = tr ? `${badge((tr.side > 0 ? "LONG " : "SHORT ") + lab, tr.side > 0 ? "green" : "red")}
+        <div class="sub" style="margin-top:4px">in ${tr.entry_time} at ${f2(tr.entry)}${t.stop_level ? ` · stop ${f2(t.stop_level)}` : ""} · ${tr.status === "open" ? "now" : "out"} ${f2(tr.exit)} (${FMT.spts(tr.net_pts)} after costs)</div>`
+      : `${badge(lab, kind)}<div class="sub" style="margin-top:4px">${esc(t.text || "")}</div>`;
+    const c = r.paper && r.paper.curve && r.paper.curve.length > 1 ? spark("pp-" + r.id, [0, ...r.paper.curve], 0, true) : "";
+    return `<div class="tile"><div class="row"><strong>${esc(r.name)}</strong><span class="sub">stop ${r.stop_pts ?? "–"} pts</span></div>
+      <div style="margin-top:8px">${now}</div>
+      <dl class="kv"><dt>Paper</dt>${pstats("pp-" + r.id, r.paper)}
+        <dt>Backtest</dt>${pstats("pb-" + r.id, r.backtest)}</dl>
+      ${c}<div class="note">${esc(r.verdict)}</div></div>`;
+  }).join("");
+  const rows = d.rules.flatMap((r) => (r.trades || []).map((t) => ({...t, name: r.name}))).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).slice(0, 25);
+  const tbl = rows.length ? `<div class="scroll"><table><thead><tr><th>Date</th><th>Rule</th><th>Side</th><th class="num">In</th><th class="num">Out</th><th class="hide-sm">How</th><th class="num">Net pts</th><th class="num hide-sm">Net ₹ a lot</th></tr></thead><tbody>
+    ${rows.map((t) => `<tr><td>${esc(t.date)} <span class="sub">${esc(t.entry_time)}</span></td><td>${esc(t.name)}</td><td>${badge(t.side > 0 ? "LONG" : "SHORT", t.side > 0 ? "green" : "red")}</td>
+      <td class="num">${f2(t.entry)}</td><td class="num">${f2(t.exit)}</td><td class="hide-sm">${esc(t.how)}</td>
+      <td class="num ${t.net_pts > 0 ? "up" : "down"}">${FMT.spts(t.net_pts)}</td><td class="num hide-sm">${FMT.sinr(t.net_rs)}</td></tr>`).join("")}</tbody></table></div>`
+    : `<div class="empty">No paper trades yet. Each rule takes at most one trade a day, from the 09:45 bar on.</div>`;
+  const ec = d.example_cost;
+  return `<div class="sig" style="margin-bottom:14px"><strong>${esc(d.verdict)}</strong>
+      <p class="note">Each rule is traded on paper, one NIFTY futures lot, from ${d.start}: in at the first 5-minute call of the day (09:45, 10:30, 12:00 or 13:30), out at the close or the stop. The rules and stops were fixed before the start, so every paper trade is out of sample. The backtest is the last 60 days, the same days these rules were picked on, so expect worse going forward. Over 2 years of hourly bars, no rule predicted NIFTY's close.</p></div>
+    <div class="prules">${cards}</div>${tbl}
+    <details><summary>Costs per round trip, one lot at ${f2(d.price)}</summary><dl class="kv">
+      ${["brokerage", "stt", "exchange", "sebi", "stamp", "gst", "slippage"].map((k) => `<dt>${k === "stt" ? "STT (0.02% sell)" : k === "stamp" ? "Stamp duty (buy)" : k === "slippage" ? `Slippage (${d.costs.slippage_pts} pt each way)` : k === "gst" ? "GST 18%" : k === "sebi" ? "SEBI fee" : k[0].toUpperCase() + k.slice(1)}</dt><dd>${FMT.inr(ec[k])}</dd>`).join("")}
+      <dt><strong>Total</strong></dt><dd><strong>${FMT.inr(ec.total)}</strong> = ${(ec.total / d.lot).toFixed(1)} points a trade before you make anything</dd></dl>
+      <p class="note">Check these against your broker's contract note and set "dashboard": {"paper_costs": {...}, "lot_size": ${d.lot}} in trader/config.json if they differ.</p></details>
+    <p class="note">Finished paper trades are kept in ${esc(d.ledger || "memory")}. Paper only: nothing here places an order. Not financial advice.</p>`;
+}
+// the sizer: one stopped-out trade, costs included, loses at most the risk budget, and the margin fits
+let PAPER = null;
+function sizeHTML() {
+  const d = PAPER, v = (id) => parseFloat($(id).value);
+  if (!d || d.error) return `<div class="empty">Waiting for the paper test's prices and stop.</div>`;
+  const cap = v("z-cap"), risk = v("z-risk"), day = v("z-day"), stop = v("z-stop") || d.default_stop;
+  if (!(cap > 0) || !(risk > 0) || !(stop > 0)) return `<div class="empty">Enter your capital, the risk per trade and a stop.</div>`;
+  const lot = d.lot, cost = d.example_cost.total, perLot = stop * lot + cost, budget = cap * risk / 100;
+  const marginLot = d.price * lot * d.margin, byRisk = Math.floor(budget / perLot), byMargin = Math.floor(cap / marginLot);
+  const lots = Math.max(0, Math.min(byRisk, byMargin)), need = Math.max(perLot * 100 / risk, marginLot), lim = day > 0 ? cap * day / 100 : null;
+  const tile = (h, big, sub) => `<div class="tile"><div class="sub">${h}</div><div class="big">${big}</div><div class="sub">${sub}</div></div>`;
+  return `<div class="sizeout">
+    ${tile("Lots to trade", `<span class="${lots ? "" : "down"}">${lots}</span>`, lots ? `${lots * lot} units · limited by ${byRisk <= byMargin ? "risk" : "margin"}` : `one lot needs about ${FMT.inr(need).replace(/\.00$/, "")} at ${risk}% risk`)}
+    ${tile("Loss if stopped", FMT.inr(lots * perLot), `budget ${FMT.inr(budget)} · ${FMT.inr(perLot)} a lot (${stop} pts + costs)`)}
+    ${tile("Margin used", FMT.inr(lots * marginLot), `about ${(d.margin * 100).toFixed(0)}% of ${FMT.inr(d.price * lot)} a lot`)}
+    ${tile("Daily loss limit", lim ? FMT.inr(lim) : "–", lim && lots ? `${Math.floor(lim / (lots * perLot))} stop-out(s), then stop for the day` : "stop trading for the day when it is hit")}
+  </div><p class="note">${lots ? "" : "<strong>Your capital is too small for one NIFTY futures lot at this risk.</strong> Trading it anyway means risking more than you chose. Keep paper trading, or lower the stop only if the rule's own stop allows it. "}Margin is a rough ${(d.margin * 100).toFixed(0)}%; your broker shows the exact SPAN + exposure figure. Default stop: the paper test's ${d.default_stop} pts. Not financial advice.</p>`;
+}
+function renderSizer() { if (PAPER && PAPER.default_stop) $("z-stop").placeholder = PAPER.default_stop + " (paper test)"; $("sizer-out").innerHTML = sizeHTML(); animate($("sizer-out")); }
+
 function renderOptions(o) {
   if (!o) {
     $("opt-meta").textContent = "";
@@ -877,6 +956,8 @@ function render(s) {
   section("eng", [s.engine, s.study ? (s.study.rows || []).find((x) => x.id === "h_setup") || null : null,
                   s.options && s.options.analysis ? {pcr: s.options.analysis.pcr, max_pain: s.options.analysis.max_pain, symbol: s.options.symbol} : null], renderEngine);
   section("study", s.study, renderStudy);
+  section("paper", s.paper_test, renderPaper);
+  if (JSON.stringify(PAPER) !== JSON.stringify(s.paper_test)) { PAPER = s.paper_test; renderSizer(); }
   section("opt", s.options, renderOptions);
   section("plan", s.plan, renderPlan);
   section("tm", s.timemachine, renderTM);
@@ -921,7 +1002,12 @@ function schedule() {
   document.querySelectorAll("main .card").forEach((c, i) => { c.style.setProperty("--i", i); c.classList.add("in"); });
   // the entrance is decoration: if the browser holds animations back (a hidden tab), never leave cards invisible
   setTimeout(() => document.querySelectorAll("main .card.in").forEach((c) => c.classList.remove("in")), 1600);
-  for (const id of ["clocks", "india", "n50", "eng", "study", "opt", "plan", "tm", "orders", "alerts", "positions", "log", "scan"]) { $(id).innerHTML = skel(["india", "opt", "n50", "eng", "study"].includes(id) ? 4 : 3); LAST.set(id, "__skel__"); }
+  for (const id of ["clocks", "india", "n50", "eng", "study", "paper", "opt", "plan", "tm", "orders", "alerts", "positions", "log", "scan"]) { $(id).innerHTML = skel(["india", "opt", "n50", "eng", "study", "paper"].includes(id) ? 4 : 3); LAST.set(id, "__skel__"); }
+  for (const id of ["z-cap", "z-risk", "z-stop", "z-day"]) {
+    try { const v = localStorage.getItem("trader-" + id); if (v != null) $(id).value = v; } catch (e) {}
+    $(id).addEventListener("input", () => { try { localStorage.setItem("trader-" + id, $(id).value); } catch (e) {} renderSizer(); });
+  }
+  renderSizer();
   let t = null;
   try { t = localStorage.getItem("trader-theme"); } catch (e) {}
   if (t) document.documentElement.dataset.theme = t;

@@ -29,6 +29,10 @@ What it shows, for the US (NYSE) and India (NSE) side by side:
     advance-decline and India VIX replayed on NIFTY (10 years daily, 2 years hourly, 60 days 5-minute),
     ranked on unseen data, with today's reading of each and the live call of the most accurate
     (dashboard/study.py; config dashboard.study false turns it off)
+  - the paper test: four 5-minute NIFTY rules traded on paper from 2026-12-02, one trade a day each,
+    after Indian futures costs, with a position-size calculator (dashboard/paper.py; finished paper
+    trades are kept in trader/state/paper_nifty.json, the only file the dashboard writes; config
+    dashboard.paper_test false turns it off)
   - the option chain (NIFTY, BANKNIFTY, SENSEX or an F&O stock) with PCR, max pain, OI walls, IV, and
     a rule-based entry signal (BUY CE / BUY PE / WAIT) and HOLD or EXIT for a tracked trade: live from
     Kite Connect when a token is set, else from trader/options.json (dashboard/options.py writes it)
@@ -73,6 +77,9 @@ _espec.loader.exec_module(engine)
 _sspec = importlib.util.spec_from_file_location("dash_study", os.path.join(HERE, "study.py"))
 study = importlib.util.module_from_spec(_sspec)
 _sspec.loader.exec_module(study)
+_pspec = importlib.util.spec_from_file_location("dash_paper", os.path.join(HERE, "paper.py"))
+paper = importlib.util.module_from_spec(_pspec)
+_pspec.loader.exec_module(paper)
 _ospec = importlib.util.spec_from_file_location("dash_options", os.path.join(HERE, "options.py"))
 options = importlib.util.module_from_spec(_ospec)
 _ospec.loader.exec_module(options)
@@ -80,6 +87,7 @@ OPTIONS_EVERY = 60        # seconds between option chain refreshes
 BARS_EVERY = 60           # seconds between intraday (5-minute bar) refreshes
 NIFTY_EVERY = 60          # seconds between NIFTY 50 weight-analysis rebuilds
 STUDY_EVERY = 900         # seconds between indicator-study recomputes
+PAPER_EVERY = 60          # seconds between paper-trading replays (its 5-minute bars refresh every 120)
 ENGINE_EVERY = 30         # seconds between 5-minute engine recomputes (its candles refresh every 60)
 
 
@@ -457,6 +465,41 @@ class Study(object):
         return res
 
 
+class PaperBars(study.Store):
+    """60 days of 5-minute bars, refreshed every two minutes so today's paper signals are current."""
+    SPEC = dict(study.Store.SPEC, **{"5m60": ("60d", "5m", 120)})
+
+
+class Paper(object):
+    """The NIFTY paper test (dashboard/paper.py), replayed at most every PAPER_EVERY seconds. It keeps
+    finished paper trades in trader/state/paper_nifty.json. Off with config dashboard.paper_test false."""
+
+    def __init__(self, enabled=True, get=None):
+        self.enabled, self.store = enabled, PaperBars(enabled, get)
+        self.ref = Refresher(PAPER_EVERY)
+        self.args = None
+
+    def get(self, cfg, folder):
+        dc = cfg.get("dashboard") if isinstance(cfg.get("dashboard"), dict) else {}
+        if not self.enabled or dc.get("paper_test") is False:
+            return None
+        start = None
+        try:
+            start = datetime.date.fromisoformat(str(dc["paper_start"])) if dc.get("paper_start") else None
+        except ValueError:
+            pass
+        self.args = (folder, start, int(dc.get("lot_size") or paper.LOT),
+                     dc.get("paper_costs") if isinstance(dc.get("paper_costs"), dict) else None)
+        return self.ref.get(self.compute)
+
+    def compute(self):
+        folder, start, lot, costs = self.args
+        try:
+            return paper.run(self.store, folder, start, lot=lot, costs=costs)
+        except Exception as e:                      # never break the page
+            return {"error": "%s: %s" % (type(e).__name__, e)}
+
+
 def clocks():
     out = []
     for code in ("us", "nse"):
@@ -546,7 +589,7 @@ def broker_log(folder, now=None):
 
 
 def state(folder, quotes, india_list=None, chains=None, intraday=None, now=None, nifty50=None, studies=None,
-          engines=None):
+          engines=None, papers=None):
     """Everything the page shows, as one JSON object. now (an ISO time, for tests) stands in for the clock
     when deciding which orders and log lines are today's."""
     t = lambda *p: os.path.join(folder, "trader", *p)
@@ -587,6 +630,7 @@ def state(folder, quotes, india_list=None, chains=None, intraday=None, now=None,
         n50 = nifty50.get(cfg) if nifty50 else None
         stu = studies.get(cfg) if studies else None
         eng = engines.get(cfg) if engines else None
+        pap = papers.get(cfg, folder) if papers else None
         try:
             opt = (chains or Chains(quotes.enabled)).get(folder, cfg)
         except Exception as e:                  # the chain is a nice-to-have: never break the page
@@ -642,6 +686,7 @@ def state(folder, quotes, india_list=None, chains=None, intraday=None, now=None,
         "nifty50": n50,
         "study": stu,
         "engine": eng,
+        "paper_test": pap,
     }
 
 
@@ -659,6 +704,7 @@ def make_handler(folder, quotes, india_list=None, chains=None):
     nifty50 = Nifty(quotes.enabled)
     studies = Study(quotes.enabled, nifty50=nifty50)
     engines = Engine(quotes.enabled, nifty50.store)
+    papers = Paper(quotes.enabled)
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code, body, ctype):
@@ -676,7 +722,7 @@ def make_handler(folder, quotes, india_list=None, chains=None):
                 self._send(200, page(), "text/html; charset=utf-8")
             elif path == "/api/state":
                 try:
-                    self._send(200, json.dumps(state(folder, quotes, india_list, chains, intraday, None, nifty50, studies, engines)), "application/json")
+                    self._send(200, json.dumps(state(folder, quotes, india_list, chains, intraday, None, nifty50, studies, engines, papers)), "application/json")
                 except Exception as e:            # show the problem on the page, keep serving
                     self._send(500, json.dumps({"error": "%s: %s" % (type(e).__name__, e)}), "application/json")
             else:
@@ -713,17 +759,17 @@ def main(argv=None):
     quotes = Quotes(not a.no_quotes)
     if a.cmd == "state":
         print(json.dumps(state(a.folder, quotes, a.india, None, Intraday(quotes.enabled), None, Nifty(quotes.enabled), Study(quotes.enabled),
-                                    Engine(quotes.enabled)), indent=2))
+                                    Engine(quotes.enabled), Paper(quotes.enabled)), indent=2))
         return 0
     if a.cmd == "snapshot":
         out = a.out if os.path.isabs(a.out) else os.path.join(a.folder, a.out)
         with open(out, "w", encoding="utf-8") as fh:
             fh.write(page(state(a.folder, quotes, a.india, None, Intraday(quotes.enabled), None, Nifty(quotes.enabled), Study(quotes.enabled),
-                                    Engine(quotes.enabled))))
+                                    Engine(quotes.enabled), Paper(quotes.enabled))))
         print("Wrote %s. Open it in a browser; it shows the data as of now and does not refresh." % out)
         return 0
     server = ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(a.folder, quotes, a.india))
-    print("Trader dashboard on http://127.0.0.1:%d (read only, refreshes every 15 s). Ctrl+C stops it." % a.port)
+    print("Trader dashboard on http://127.0.0.1:%d (it places no orders; refreshes every 15 s). Ctrl+C stops it." % a.port)
     print("Reading %s" % html.escape(os.path.abspath(os.path.join(a.folder, "trader"))), flush=True)
     try:
         server.serve_forever()

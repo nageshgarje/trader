@@ -269,10 +269,17 @@ def study_daily(b, vix_b=None, etf_b=None, warm=210):
     return out, (dates[warm].isoformat(), dates[cut].isoformat() if cut is not None else None, dates[-1].isoformat()), rules
 
 
-def study_intraday(b, or_bars=3, label="5-minute", decisions=DECISIONS, prefix="i_"):
+def study_intraday(b, or_bars=3, label="5-minute", decisions=DECISIONS, prefix="i_", px=None):
     """Each intraday rule at the decision times (at the close of the bar that starts then), against the
-    day's close."""
+    day's close. The signal reads b (NIFTYBEES, for its volume); the outcome is NIFTY's own move from px
+    (the index bars, matched by time) when given. Scoring the ETF's own price instead flatters fade rules:
+    NIFTYBEES drifts from the index intraday and drifts back, a move no NIFTY trade can capture."""
     rules, days = intraday_rules(b, or_bars, label)
+    at_px, px_day = {}, {}
+    if px:
+        for k, t in enumerate(px["t"]):
+            at_px[t] = k
+            px_day[t.date()] = k                # the last index bar of each day
     pts = []                                    # (bar index, return to the close %)
     for d, ids in sorted(days.items()):
         close = b["c"][ids[-1]]
@@ -280,7 +287,13 @@ def study_intraday(b, or_bars=3, label="5-minute", decisions=DECISIONS, prefix="
             at = [i for i in ids if (b["t"][i].hour, b["t"][i].minute) <= (hh, mm)]
             if at and at[-1] != ids[-1]:
                 i = at[-1]
-                pts.append((i, (close / b["c"][i] - 1) * 100))
+                if px:
+                    k = at_px.get(b["t"][i])
+                    if k is None or d not in px_day or px_day[d] <= k:
+                        continue
+                    pts.append((i, (px["c"][px_day[d]] / px["c"][k] - 1) * 100))
+                else:
+                    pts.append((i, (close / b["c"][i] - 1) * 100))
     rets = [None] * len(b["c"])
     for i, r in pts:
         rets[i] = r
@@ -366,13 +379,15 @@ def current(b, rules_daily):
 def run(store, nifty_store=None, doc=None):
     """The study, from a Store of bars (nifty.Store-compatible)."""
     got = store.bars([("^NSEI", "10y"), ("^INDIAVIX", "10y"), ("NIFTYBEES", "10y"), ("NIFTYBEES", "5m60"),
-                      ("NIFTYBEES", "1h730")])
+                      ("NIFTYBEES", "1h730"), ("^NSEI", "5m60"), ("^NSEI", "1h730")])
     nb = got.get(("^NSEI", "10y"))
     if not nb:
         raise nifty.DataError("no NIFTY history from Yahoo")
     daily, span, rules = study_daily(nb, got.get(("^INDIAVIX", "10y")), got.get(("NIFTYBEES", "10y")))
-    intra, ispan = study_intraday(got[("NIFTYBEES", "5m60")]) if got.get(("NIFTYBEES", "5m60")) else ([], None)
-    hourly, hspan = (study_intraday(got[("NIFTYBEES", "1h730")], 1, "hourly", ((10, 15), (11, 15), (12, 15), (13, 15)), "h_")
+    intra, ispan = (study_intraday(got[("NIFTYBEES", "5m60")], px=got.get(("^NSEI", "5m60")))
+                    if got.get(("NIFTYBEES", "5m60")) else ([], None))
+    hourly, hspan = (study_intraday(got[("NIFTYBEES", "1h730")], 1, "hourly", ((10, 15), (11, 15), (12, 15), (13, 15)), "h_",
+                                    px=got.get(("^NSEI", "1h730")))
                      if got.get(("NIFTYBEES", "1h730")) else ([], None))
     extra = []
     if nifty_store is not None and doc is not None:

@@ -322,8 +322,13 @@ the tests against a worked example.
 **The study.** It replays 63 rules on three kinds of history:
 
 - 10 years of daily NIFTY bars, called 1 and 2 sessions ahead
-- 2 years of hourly NIFTYBEES bars, called to that day's close
+- 2 years of hourly bars, called to that day's close
 - 60 days of 5-minute bars, called to that day's close
+
+Intraday signals read NIFTYBEES bars (for their volume), but the outcome is
+NIFTY's own move, matched by bar time. Scoring the ETF's own price instead
+flatters fade rules: NIFTYBEES drifts away from the index during the day and
+back again, a move no NIFTY trade can capture.
 
 The rules cover EMAs, VWAP, ADX, Supertrend, RSI, MACD, Stochastic, Bollinger
 Bands, volume, OBV, the advance-decline ratio, India VIX and the recommended
@@ -342,15 +347,71 @@ setup.
 **Findings on data to 1 December 2026:**
 
 - **Next 1–2 days:** no daily indicator has an edge. The best was the MACD
-  histogram, at t 1.7.
-- **The most accurate rule:** fading the recommended setup on hourly bars. When
-  it fired between 10:15 and 13:15, NIFTY tended to go the other way by the
-  close: 53.8% balanced over 146 unseen days, t 3.2. It is a small but
-  significant mean-reversion edge.
-- **Hourly trend-following:** EMA, RSI, Supertrend and ADX/DI all pointed the
-  wrong way to the close over the full two years.
+  histogram, at t 1.8.
+- **Hourly, over two years:** no rule predicts NIFTY's close. An earlier
+  version of the study scored the ETF's price and found a 53.8% "fade the
+  setup" edge; on NIFTY itself it is gone.
+- **5-minute, last 60 days:** trend-following rules (EMA 9/20, RSI 50, the
+  15-minute opening-range breakout) cleared t 2, on about 24 unseen days of
+  one kind of market. That is too little to trade on, so they go to the paper
+  test below.
 - **Cannot be replayed:** PCR, OI, max pain and the Greeks have no free history,
   so they are shown live only.
+
+### Paper test and position size
+
+```bash
+python3 dashboard/paper.py --folder . --capital 2000000 --risk 1
+```
+
+Four 5-minute rules are traded on paper, one NIFTY futures lot each, from
+2 December 2026: the opening-range breakout, price against VWAP, EMA 9 against
+EMA 20, and the full setup.
+
+- **One trade a day per rule:** in at the first call at 09:45, 10:30, 12:00 or
+  13:30, at that 5-minute bar's close. Out at the close, or at the stop.
+- **Fixed before the start:** the rules, their direction and their stops (the
+  90th percentile of the worst move against each rule's earlier trades). Every
+  paper trade is out of sample.
+- **Indian costs taken off every trade:** STT 0.02% on the sell side, the NSE
+  transaction charge, the SEBI fee, stamp duty, ₹20 brokerage an order, GST,
+  and 1 point of slippage each way. About ₹620, or 9.5 points, a round trip
+  per lot. Override them with `"dashboard": {"paper_costs": {...}, "lot_size": 65}`.
+- **The ledger:** finished paper trades are kept in
+  `trader/state/paper_nifty.json`, because Yahoo only keeps 60 days of
+  5-minute bars. It is the only file the dashboard writes, and nothing in it
+  places an order.
+- **When to believe it:** 40+ trades for a rule, profit after costs, and t of
+  2.5 or more (higher than 2, because four rules are tested at once).
+
+**Every rule as a ₹10 lakh account:**
+
+```bash
+python3 dashboard/backtest.py                  # one lot a trade
+python3 dashboard/backtest.py --risk 2         # or size by risk, compounding
+```
+
+It runs all 39 rules (10 years of daily bars, 2 years of hourly, 60 days of
+5-minute) through a NIFTY futures account with Indian costs and a stop. It
+tries three exits: the close, a target of 1× the stop, and a target of 2× the
+stop.
+
+- **No hindsight:** each rule's direction, stop and exit are chosen on its
+  first 60% of trades. The ₹ figures are the last 40% only.
+- **What is reported:** P&L, return a year, win rate, target-hit rate, maximum
+  drawdown and t.
+- **The yardstick:** buying one lot and holding it over the same period.
+
+On data to 30 November 2026, 16 of 39 rules made money on unseen data. Only
+one had t of 2 or more: the 6-month Bollinger squeeze, with 19 trades, which is
+about what luck gives across 39 rules. None beat holding one lot: ₹5.89 lakh
+(13.4% a year) from March 2023, against ₹1.53 lakh for the best rule.
+
+The **position-size calculator** on the dashboard takes your capital, the risk
+per trade, the stop and a daily loss limit. It returns the lots that keep a
+stopped-out trade, costs included, within your risk and the margin within your
+capital. At a 175-point stop, one NIFTY lot risks about ₹12,000, so 1% risk
+needs about ₹12 lakh of capital. Below that it shows 0 lots and says so.
 
 ### Option chain and signals (NSE and BSE options)
 
