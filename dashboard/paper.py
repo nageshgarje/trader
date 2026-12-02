@@ -112,13 +112,19 @@ def size(capital, risk_pct, stop_pts, price, lot=LOT, margin=MARGIN, costs=None,
 
 # ---------------------------------------------------------------- the replay
 
-def replay(etf, idx, rule, now=None, stop=None):
-    """One trade a day for a study rule: the signal from 5-minute NIFTYBEES (etf), prices from 5-minute
-    NIFTY (idx), matched by bar time. Returns trades: date, time, side, entry, exit, how, mae, gross_pts,
-    status (open while the session runs)."""
+def replay(etf, idx, rule, now=None, stop=None, states=None, decisions=None, direction=1):
+    """One trade a day for a study rule (or, with states, any state series): the signal from 5-minute
+    NIFTYBEES (etf), prices from 5-minute NIFTY (idx), matched by bar time. decisions limits the decision
+    times; direction -1 fades the calls. Returns trades: date, time, side, entry, exit, how, mae,
+    gross_pts, status (open while the session runs)."""
     now = now or datetime.datetime.now(IST)
-    rules, days = study.intraday_rules(etf, 3, "5-minute")
-    states = rules[rule][2]
+    days = {}
+    for i, t in enumerate(etf["t"]):
+        days.setdefault(t.date(), []).append(i)
+    if states is None:
+        states = study.intraday_rules(etf, 3, "5-minute")[0][rule][2]
+    states = [x * direction for x in states]
+    decisions = decisions or DECISIONS
     at, nd = {}, {}
     for i, t in enumerate(idx["t"]):
         at[t] = i
@@ -130,7 +136,7 @@ def replay(etf, idx, rule, now=None, stop=None):
         if not nids:
             continue
         pick = None
-        for hh, mm in DECISIONS:
+        for hh, mm in decisions:
             before = [i for i in ids if (etf["t"][i].hour, etf["t"][i].minute) <= (hh, mm)]
             if before and (etf["t"][before[-1]].hour, etf["t"][before[-1]].minute) == (hh, mm) and states[before[-1]]:
                 pick = before[-1]
@@ -224,6 +230,22 @@ def verdict(p):
     return "Losing after costs over %d trades: the edge has not survived." % p["n"]
 
 
+def _tune():
+    return _load("tune")
+
+
+def tuned_rules(folder):
+    """Settings dashboard/tune.py adopted (trader/state/tuned_params.json), each a paper rule from its start."""
+    if not folder:
+        return []
+    try:
+        with open(os.path.join(folder, "trader", "state", "tuned_params.json"), encoding="utf-8") as fh:
+            doc = json.load(fh)
+        return [a for a in doc.get("adopted", []) if isinstance(a, dict) and a.get("id") and a.get("family")]
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
 def load_ledger(folder):
     if not folder:
         return None
@@ -276,26 +298,34 @@ def run(store, folder=None, start=None, now=None, lot=LOT, costs=None, capital=N
     if led.get("start") != s0:
         led = {"start": s0, "stops": {}, "trades": {}}
     out, changed = [], False
-    for rid, name in RULES:
-        raw = replay(etf, idx, rid, now)
+    specs = [(rid, name, None, None, 1, s0) for rid, name in RULES]
+    for a in tuned_rules(folder):                     # settings the tuner adopted: each from its own start
+        try:
+            st = _tune().states(etf, a["family"], a["params"])
+        except Exception:
+            continue
+        specs.append((a["id"], a["name"], st, [DECISIONS[k] for k in a["subset"]], a["direction"], max(s0, a["starts"])))
+    for rid, name, st, dec, direction, start_r in specs:
+        raw = replay(etf, idx, rid, now, None, st, dec, direction)
         stop = led["stops"].get(rid)
         if stop is None:                              # frozen the first time, from trades before the start
-            stop = stop_from([t for t in raw if t["date"] < s0 and t["status"] == "closed"])
+            stop = stop_from([t for t in raw if t["date"] < start_r and t["status"] == "closed"])
             led["stops"][rid] = stop
             changed = True
-        trades = net(replay(etf, idx, rid, now, stop), lot, costs)
-        hist = [t for t in trades if t["date"] < s0]
+        trades = net(replay(etf, idx, rid, now, stop, st, dec, direction), lot, costs)
+        hist = [t for t in trades if t["date"] < start_r]
         kept = {t["date"]: t for t in led["trades"].get(rid, [])}
         for t in trades:
-            if t["date"] >= s0 and t["status"] == "closed" and t["date"] not in kept:
+            if t["date"] >= start_r and t["status"] == "closed" and t["date"] not in kept:
                 kept[t["date"]] = t
                 changed = True
         paper = sorted(kept.values(), key=lambda t: t["date"])
         led["trades"][rid] = paper
-        live = [t for t in trades if t["date"] >= s0 and t["status"] == "open" and t["date"] not in kept]
+        live = [t for t in trades if t["date"] >= start_r and t["status"] == "open" and t["date"] not in kept]
         paper_all = paper + live
         p = stats(paper_all, lot)
-        out.append({"id": rid, "name": name, "stop_pts": stop, "paper": p, "verdict": verdict(p),
+        out.append({"id": rid, "name": name, "stop_pts": stop, "paper": p, "verdict": verdict(p), "start": start_r,
+                    "tuned": st is not None,
                     "backtest": dict(stats(hist, lot), **{"from": hist[0]["date"] if hist else None, "to": hist[-1]["date"] if hist else None}),
                     "today": today_state(paper_all, stop, now, idx["t"][-1]),
                     "trades": list(reversed(paper_all))[:30], "recent_backtest": list(reversed(hist))[:8]})

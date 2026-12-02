@@ -278,7 +278,7 @@ tr.win td { background: color-mix(in srgb, var(--green-bg) 55%, transparent); }
     </div>
   </div>
   <nav class="nav" id="nav" aria-label="Sections">
-    <a href="#s-markets">Markets</a><a href="#s-india">India</a><a href="#s-n50">NIFTY 50</a><a href="#s-eng">5-min engine</a><a href="#s-study">Indicator study</a><a href="#s-paper">Paper test</a><a href="#s-levels">Levels</a><a href="#s-opt">Options</a><a href="#s-plan">Plan</a>
+    <a href="#s-markets">Markets</a><a href="#s-india">India</a><a href="#s-n50">NIFTY 50</a><a href="#s-eng">5-min engine</a><a href="#s-study">Indicator study</a><a href="#s-paper">Paper test</a><a href="#s-levels">Levels</a><a href="#s-tune">Tuning</a><a href="#s-opt">Options</a><a href="#s-plan">Plan</a>
     <a href="#s-tm">Time Machine</a><a href="#s-orders">Orders</a><a href="#s-alerts">Alerts</a><a href="#s-pos">Positions</a>
     <a href="#s-log">Decisions</a><a href="#s-scan">Scan</a>
   </nav>
@@ -300,6 +300,7 @@ tr.win td { background: color-mix(in srgb, var(--green-bg) 55%, transparent); }
     </form>
     <div id="sizer-out"></div></section>
   <section class="card s12" id="s-levels"><h2>Target and stop levels: 100,000 simulations <small id="levels-meta"></small></h2><div id="levels"></div></section>
+  <section class="card s12" id="s-tune"><h2>Indicators today, and tuning <small id="tune-meta"></small></h2><div id="tune"></div></section>
   <section class="card s12" id="s-opt"><h2>Option chain <small id="opt-meta"></small></h2><div id="opt"></div></section>
   <section class="card s7" id="s-plan"><h2>Trade plan <small id="plan-meta"></small></h2><div id="plan"></div></section>
   <section class="card s5" id="s-tm"><h2>Time Machine <small id="tm-meta"></small></h2><div id="tm"></div></section>
@@ -793,6 +794,30 @@ function renderLevels(d) {
     `<p class="note">Each simulated session is built from the last 60 days of NIFTY 5-minute bars, drawn at random by time of day. "Without drift" takes out the average move of each time slot, so it shows only the size and shape of the swings. A simulation of the recent past, not a forecast, and not financial advice.</p>`;
 }
 
+// ---------- live indicator check and tuning (dashboard/tune.py watch writes it)
+function renderTune(d) {
+  if (!d) { $("tune-meta").textContent = ""; return `<div class="empty">The tuner has not run yet. Start it for the day with <span class="mono">python3 dashboard/tune.py watch --folder .</span> — it searches every 30 minutes from 09:15 to the close.</div>`; }
+  const L = d.latest, pc = (x) => x == null ? "–" : (x * 100).toFixed(1) + "%";
+  $("tune-meta").textContent = `last run ${L.as_of} · ${FMT.int(L.trials)} trials · ${d.runs_today} run(s) today · picked on ${L.train[0]} to ${L.train[1]}, judged on ${L.test[0]} to ${L.test[1]}`;
+  const fams = Object.entries(L.families);
+  const today = fams.flatMap(([k, x]) => x.today.map((t) => ({...t, name: x.name})));
+  const usual = today.filter((t) => t.who === "usual"), right = usual.filter((t) => t.right === true).length, judged = usual.filter((t) => t.right != null).length;
+  const head = `<div class="sig" style="margin-bottom:14px"><strong>${judged ? `Today so far, the usual settings called ${right} of ${judged} decisions right (NIFTY's move from each call to ${today.some((t) => t.final) ? "the close" : "now"}).` : "No decision time has passed today yet (09:45, 10:30, 12:00, 13:30)."}</strong>
+    <p class="note">One day is a handful of calls: it shows what is happening and decides nothing. Settings are changed only when the best of ${FMT.int(L.trials)} trials, picked on earlier days, also holds on later days it never saw: t ${L.rule.t}+, balanced accuracy ${(L.rule.balanced * 100).toFixed(0)}%+, profit after costs, and better than the usual setting. ${d.adopted.length ? `${d.adopted.length} setting(s) adopted so far; they join the paper test from the next session.` : "Nothing adopted so far."}</p></div>`;
+  const live = today.length ? `<h3 class="subh">Today's calls</h3><div class="scroll"><table><thead><tr><th>Indicator</th><th>Setting</th><th>Time</th><th>Call</th><th class="num">NIFTY since</th><th>Result</th></tr></thead><tbody>
+    ${today.map((t) => `<tr><td>${esc(t.name)}</td><td class="sub">${t.who === "usual" ? "usual" : "tuned pick"}</td><td>${t.time}</td><td>${badge(t.call > 0 ? "UP" : "DOWN", t.call > 0 ? "green" : "red")}</td>
+      <td class="num">${FMT.pct(t.move_pct)}</td><td>${t.right == null ? `<span class="sub">flat</span>` : t.right ? badge("right", "green") : badge("wrong", "red")}${t.final ? "" : ` <span class="sub">so far</span>`}</td></tr>`).join("")}</tbody></table></div>` : "";
+  const tbl = `<h3 class="subh">Best setting per indicator, judged on unseen days</h3><div class="scroll"><table><thead><tr><th>Indicator</th><th>Tuned pick</th><th>Times</th><th class="num">Balanced</th><th class="num">t</th><th class="num">Net pts</th><th class="num">Usual: balanced</th><th class="num">t</th><th class="num">Net pts</th><th>Adopted</th></tr></thead><tbody>
+    ${fams.map(([k, x]) => { const p = x.pick, u = x.usual; return `<tr class="${p.adopt ? "win" : ""}"><td><strong>${esc(x.name)}</strong><div class="sub">${FMT.int(x.settings * 30)} trials</div></td>
+      <td class="mono" style="font-size:11px">${esc(Object.entries(p.params).map(([a, b]) => a + "=" + b).join(" "))}${p.direction === "fade" ? " · fade" : ""}</td><td class="sub">${esc(p.times.join(" "))}</td>
+      <td class="num">${pc(p.test.balanced)}</td><td class="num ${p.test.t >= L.rule.t ? "up" : ""}">${p.test.t ?? "–"}</td><td class="num ${p.test.net_pts > 0 ? "up" : "down"}">${FMT.spts(p.test.net_pts)}</td>
+      <td class="num">${pc(u.test.balanced)}</td><td class="num">${u.test.t ?? "–"}</td><td class="num ${u.test.net_pts > 0 ? "up" : "down"}">${FMT.spts(u.test.net_pts)}</td>
+      <td>${p.adopt ? badge("adopted", "green") : `<span class="sub" title="${esc(p.reasons.join("; "))}">no</span>`}</td></tr>`; }).join("")}</tbody></table></div>`;
+  const why = `<details><summary>Why each pick was not adopted</summary><ul class="note">${fams.filter(([k, x]) => !x.pick.adopt).map(([k, x]) => `<li><strong>${esc(x.name)}:</strong> ${esc(x.pick.reasons.join("; "))}.</li>`).join("")}</ul></details>`;
+  const runs = d.runs.length ? `<details><summary>Today's last ${d.runs.length} of ${d.runs_today} run(s)</summary><div class="scroll"><table><thead><tr><th>Run</th><th class="num">Trials</th><th class="num">Seconds</th><th>Adopted</th></tr></thead><tbody>${d.runs.slice().reverse().map((r) => `<tr><td>${esc(r.as_of)}</td><td class="num">${FMT.int(r.trials)}</td><td class="num">${r.seconds}</td><td>${esc(r.adopted.join(", ") || "none")}</td></tr>`).join("")}</tbody></table></div></details>` : "";
+  return head + live + tbl + why + runs + `<p class="note">Net points: one trade a day at the first call, held to the close, one lot, after Indian futures costs, on the unseen days only. Not financial advice.</p>`;
+}
+
 function renderOptions(o) {
   if (!o) {
     $("opt-meta").textContent = "";
@@ -996,6 +1021,7 @@ function render(s) {
   section("study", s.study, renderStudy);
   section("paper", s.paper_test, renderPaper);
   section("levels", s.levels, renderLevels);
+  section("tune", s.tuning, renderTune);
   if (JSON.stringify(PAPER) !== JSON.stringify(s.paper_test)) { PAPER = s.paper_test; renderSizer(); }
   section("opt", s.options, renderOptions);
   section("plan", s.plan, renderPlan);
@@ -1041,7 +1067,7 @@ function schedule() {
   document.querySelectorAll("main .card").forEach((c, i) => { c.style.setProperty("--i", i); c.classList.add("in"); });
   // the entrance is decoration: if the browser holds animations back (a hidden tab), never leave cards invisible
   setTimeout(() => document.querySelectorAll("main .card.in").forEach((c) => c.classList.remove("in")), 1600);
-  for (const id of ["clocks", "india", "n50", "eng", "study", "paper", "levels", "opt", "plan", "tm", "orders", "alerts", "positions", "log", "scan"]) { $(id).innerHTML = skel(["india", "opt", "n50", "eng", "study", "paper", "levels"].includes(id) ? 4 : 3); LAST.set(id, "__skel__"); }
+  for (const id of ["clocks", "india", "n50", "eng", "study", "paper", "levels", "tune", "opt", "plan", "tm", "orders", "alerts", "positions", "log", "scan"]) { $(id).innerHTML = skel(["india", "opt", "n50", "eng", "study", "paper", "levels"].includes(id) ? 4 : 3); LAST.set(id, "__skel__"); }
   for (const id of ["z-cap", "z-risk", "z-stop", "z-day"]) {
     try { const v = localStorage.getItem("trader-" + id); if (v != null) $(id).value = v; } catch (e) {}
     $(id).addEventListener("input", () => { try { localStorage.setItem("trader-" + id, $(id).value); } catch (e) {} renderSizer(); });

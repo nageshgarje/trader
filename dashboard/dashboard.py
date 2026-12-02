@@ -35,6 +35,9 @@ What it shows, for the US (NYSE) and India (NSE) side by side:
     dashboard.paper_test false turns it off)
   - levels: target and stop levels from 100,000 simulated NIFTY sessions, with and without the recent
     drift, and the odds of each open paper trade (dashboard/levels.py; config dashboard.levels false)
+  - tuning: what dashboard/tune.py watch found, every 30 minutes through the session: each indicator's
+    calls today, scored live, and the best of 100,000+ settings judged on unseen days (read from
+    trader/state/tuning.json; the tuner runs on its own)
   - the option chain (NIFTY, BANKNIFTY, SENSEX or an F&O stock) with PCR, max pain, OI walls, IV, and
     a rule-based entry signal (BUY CE / BUY PE / WAIT) and HOLD or EXIT for a tracked trade: live from
     Kite Connect when a token is set, else from trader/options.json (dashboard/options.py writes it)
@@ -731,7 +734,16 @@ def state(folder, quotes, india_list=None, chains=None, intraday=None, now=None,
         "engine": eng,
         "paper_test": pap,
         "levels": lev,
+        "tuning": tuning_out(read(t("state", "tuning.json")), read(t("state", "tuned_params.json")), mtime(t("state", "tuning.json"))),
     }
+
+
+def tuning_out(doc, tuned, at):
+    """What dashboard/tune.py last found (it runs on its own: tune.py watch), for the page."""
+    if not isinstance(doc, dict) or not isinstance(doc.get("latest"), dict):
+        return None
+    return {"latest": doc["latest"], "runs": (doc.get("runs") or [])[-20:], "runs_today": len(doc.get("runs") or []), "file_time": at,
+            "adopted": (tuned or {}).get("adopted", []) if isinstance(tuned, dict) else []}
 
 
 def page(snapshot=None):

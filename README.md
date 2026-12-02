@@ -437,6 +437,38 @@ On 1 December 2026, with the drift taken out, no stop and target made money
 after costs (the best was −2.6 points a trade). The levels give odds, not an
 edge.
 
+**Indicators today, and tuning:**
+
+```bash
+python3 dashboard/tune.py                        # one search, printed
+python3 dashboard/tune.py watch --folder .       # all day: every 30 minutes, 09:15 to the close
+python3 dashboard/tune.py watch --every 60       # or a full search every minute
+```
+
+It checks whether each 5-minute indicator is calling the day right, and
+searches for better settings. Eight families are covered: EMA, RSI, VWAP, the
+opening-range breakout, Supertrend, ADX/DI, MACD and the full setup. About
+3,400 settings are tried, each at any of the 15 combinations of the 09:45,
+10:30, 12:00 and 13:30 decision times, followed or faded. That makes 102,900
+trials, which take about 3 seconds.
+
+- **No hindsight:** each indicator's setting, decision times and direction are
+  picked on the first 60% of the 60 days and judged only on the last 40%. The
+  best of 100,000 trials always looks good on the data it was picked from.
+- **Adoption bar:** a setting is adopted only if, on the unseen days, its t is
+  2.5 or more, its balanced accuracy is at least 53%, it makes money after
+  costs, it made 20 or more calls on 10 or more days, and it beats the usual
+  setting. Adopted settings go to `trader/state/tuned_params.json` and join
+  the paper test from the next session. Nothing is adopted on one day alone.
+- **Today, live:** every indicator's calls today are scored against NIFTY's
+  move from the call to now, or to the close once the day ends. One day is a
+  handful of calls, so it decides nothing.
+
+The dashboard's Tuning section reads `trader/state/tuning.json`, which the
+watcher writes. On 2 December 2026 before the open, no indicator's tuned
+setting cleared the bar. Most did no better than their usual setting after
+costs, or fell short of t 2.5.
+
 The **position-size calculator** on the dashboard takes your capital, the risk
 per trade, the stop and a daily loss limit. It returns the lots that keep a
 stopped-out trade, costs included, within your risk and the margin within your
