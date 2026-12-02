@@ -278,7 +278,7 @@ tr.win td { background: color-mix(in srgb, var(--green-bg) 55%, transparent); }
     </div>
   </div>
   <nav class="nav" id="nav" aria-label="Sections">
-    <a href="#s-markets">Markets</a><a href="#s-india">India</a><a href="#s-n50">NIFTY 50</a><a href="#s-eng">5-min engine</a><a href="#s-study">Indicator study</a><a href="#s-paper">Paper test</a><a href="#s-opt">Options</a><a href="#s-plan">Plan</a>
+    <a href="#s-markets">Markets</a><a href="#s-india">India</a><a href="#s-n50">NIFTY 50</a><a href="#s-eng">5-min engine</a><a href="#s-study">Indicator study</a><a href="#s-paper">Paper test</a><a href="#s-levels">Levels</a><a href="#s-opt">Options</a><a href="#s-plan">Plan</a>
     <a href="#s-tm">Time Machine</a><a href="#s-orders">Orders</a><a href="#s-alerts">Alerts</a><a href="#s-pos">Positions</a>
     <a href="#s-log">Decisions</a><a href="#s-scan">Scan</a>
   </nav>
@@ -299,6 +299,7 @@ tr.win td { background: color-mix(in srgb, var(--green-bg) 55%, transparent); }
       <label>Daily loss limit (%)<input id="z-day" type="number" inputmode="decimal" min="0.1" max="10" step="0.1" value="2"></label>
     </form>
     <div id="sizer-out"></div></section>
+  <section class="card s12" id="s-levels"><h2>Target and stop levels: 100,000 simulations <small id="levels-meta"></small></h2><div id="levels"></div></section>
   <section class="card s12" id="s-opt"><h2>Option chain <small id="opt-meta"></small></h2><div id="opt"></div></section>
   <section class="card s7" id="s-plan"><h2>Trade plan <small id="plan-meta"></small></h2><div id="plan"></div></section>
   <section class="card s5" id="s-tm"><h2>Time Machine <small id="tm-meta"></small></h2><div id="tm"></div></section>
@@ -755,6 +756,43 @@ function sizeHTML() {
 }
 function renderSizer() { if (PAPER && PAPER.default_stop) $("z-stop").placeholder = PAPER.default_stop + " (paper test)"; $("sizer-out").innerHTML = sizeHTML(); animate($("sizer-out")); }
 
+// ---------- levels from 100,000 simulated sessions
+function renderLevels(d) {
+  if (!d) { $("levels-meta").textContent = ""; return `<div class="empty">Off (no live quotes, or "dashboard": {"levels": false}).</div>`; }
+  if (d.error) { $("levels-meta").textContent = ""; return `<div class="warn">${esc(d.error)}</div>`; }
+  if (d.pending) { $("levels-meta").textContent = ""; return `<div class="empty">Running ${FMT.int(d.paths)} simulated sessions (about 10 seconds)…</div>${skel(3)}`; }
+  $("levels-meta").textContent = `${FMT.int(d.paths)} paths · seed ${d.seed} · from ${d.sessions} past sessions · ${d.horizon}`;
+  const g = d.range, q = (k, p) => f2(g[k][p]);
+  const ev = (v) => `<span class="${v > 0 ? "up" : "down"}">${FMT.spts(v)}</span>`;
+  const pc = (v) => (v * 100).toFixed(1) + "%";
+  const bf = d.best_flat, bd = d.best;
+  const verdict = bf && bf.ev_pts_flat > 0
+    ? `With the recent drift taken out, the best is ${bf.side} with stop ${f2(bf.stop)} and target ${f2(bf.target)}: ${FMT.spts(bf.ev_pts_flat)} a trade after costs.`
+    : `With the recent drift taken out, no stop and target makes money after costs (best ${FMT.spts(bf ? bf.ev_pts_flat : 0)} a trade). The levels give odds, not an edge.`;
+  const kept = bd && bd.ev_pts > 0 ? ` With the drift kept, ${bd.side} with stop ${f2(bd.stop)} and target ${f2(bd.target)} shows ${FMT.spts(bd.ev_pts)}, but only if the last 60 days' trend (${FMT.spts(d.drift_pts_session)} a session) carries on.` : "";
+  const head = `<div class="sig" style="margin-bottom:14px"><strong>${esc(verdict)}</strong><p class="note">${esc(kept)} Each probability is within ±${d.se_pp} percentage points; costs are ${d.cost_pts} points a round trip. A bar that touches both the stop and the target counts as the stop, and an opening gap past a level fills at the open.</p></div>
+    <div class="nhead">
+      <div class="tile"><div class="row"><strong>Close</strong><span class="sub">5% to 95%</span></div><div class="big">${N("lv-med", g.close["0.5"], "pts")}</div><div class="sub">median · range ${q("close", "0.05")} to ${q("close", "0.95")}</div></div>
+      <div class="tile"><div class="row"><strong>Session high</strong></div><div class="big">${N("lv-hi", g.high["0.5"], "pts")}</div><div class="sub">median · 1 in 20 above ${q("high", "0.95")}</div></div>
+      <div class="tile"><div class="row"><strong>Session low</strong></div><div class="big">${N("lv-lo", g.low["0.5"], "pts")}</div><div class="sub">median · 1 in 20 below ${q("low", "0.05")}</div></div>
+      <div class="tile"><div class="row"><strong>Entry</strong><span class="sub">${esc(d.last_bar)}</span></div><div class="big">${N("lv-px", d.price, "pts")}</div><div class="sub">recent drift ${FMT.spts(d.drift_pts_session)} a session</div></div>
+    </div>`;
+  const touch = `<div class="scroll"><table><thead><tr><th class="num">Distance</th><th class="num">Level above</th><th class="num">Chance of touching</th><th class="num">Level below</th><th class="num">Chance of touching</th></tr></thead><tbody>
+    ${d.touch.map((t) => `<tr><td class="num">±${t.pts}</td><td class="num">${f2(t.up)}</td><td class="num">${pc(t.p_up)}</td><td class="num">${f2(t.down)}</td><td class="num">${pc(t.p_down)}</td></tr>`).join("")}</tbody></table></div>`;
+  const prow = (p, hi) => `<tr class="${hi ? "win" : ""}"><td>${badge(p.side, p.side === "LONG" ? "green" : "red")}</td><td class="num">${p.stop_pts}</td><td class="num">${p.target_r}R</td>
+    <td class="num">${f2(p.stop)}</td><td class="num">${f2(p.target)}</td><td class="num">${pc(p.p_target)}</td><td class="num">${pc(p.p_stop)}</td><td class="num hide-sm">${pc(p.p_neither)}</td>
+    <td class="num hide-md">${pc(p.breakeven_p)}</td><td class="num">${ev(p.ev_pts)}</td><td class="num">${ev(p.ev_pts_flat)}</td></tr>`;
+  const ph = `<thead><tr><th>Side</th><th class="num">Stop pts</th><th class="num">Target</th><th class="num">Stop at</th><th class="num">Target at</th><th class="num">Target first</th><th class="num">Stop first</th><th class="num hide-sm">Neither</th><th class="num hide-md">Break-even</th><th class="num">Expected pts</th><th class="num">Without drift</th></tr></thead>`;
+  const top = [...d.plans].sort((a, b) => b.ev_pts_flat - a.ev_pts_flat).slice(0, 6);
+  const plans = `<h3 class="subh">Best six stop and target pairs <span class="sub">(ranked without the drift)</span></h3>
+    <div class="scroll"><table>${ph}<tbody>${top.map((p, i) => prow(p, i === 0 && p.ev_pts_flat > 0)).join("")}</tbody></table></div>
+    <details><summary>All ${d.plans.length} pairs</summary><div class="scroll"><table>${ph}<tbody>${d.plans.map((p) => prow(p, false)).join("")}</tbody></table></div></details>`;
+  const open = (d.open_trades || []).map((t) => `<h3 class="subh">Open paper trade: ${esc(t.rule)} ${badge(t.side > 0 ? "LONG" : "SHORT", t.side > 0 ? "green" : "red")} <span class="sub">in at ${f2(t.entry)} · now ${f2(t.now)} · stop ${f2(t.stop)}</span></h3>
+    <div class="scroll"><table>${ph}<tbody>${t.plans.map((p) => prow(p, false)).join("")}</tbody></table></div>`).join("");
+  return head + `<h3 class="subh">How far NIFTY may move</h3>` + touch + plans + open +
+    `<p class="note">Each simulated session is built from the last 60 days of NIFTY 5-minute bars, drawn at random by time of day. "Without drift" takes out the average move of each time slot, so it shows only the size and shape of the swings. A simulation of the recent past, not a forecast, and not financial advice.</p>`;
+}
+
 function renderOptions(o) {
   if (!o) {
     $("opt-meta").textContent = "";
@@ -957,6 +995,7 @@ function render(s) {
                   s.options && s.options.analysis ? {pcr: s.options.analysis.pcr, max_pain: s.options.analysis.max_pain, symbol: s.options.symbol} : null], renderEngine);
   section("study", s.study, renderStudy);
   section("paper", s.paper_test, renderPaper);
+  section("levels", s.levels, renderLevels);
   if (JSON.stringify(PAPER) !== JSON.stringify(s.paper_test)) { PAPER = s.paper_test; renderSizer(); }
   section("opt", s.options, renderOptions);
   section("plan", s.plan, renderPlan);
@@ -1002,7 +1041,7 @@ function schedule() {
   document.querySelectorAll("main .card").forEach((c, i) => { c.style.setProperty("--i", i); c.classList.add("in"); });
   // the entrance is decoration: if the browser holds animations back (a hidden tab), never leave cards invisible
   setTimeout(() => document.querySelectorAll("main .card.in").forEach((c) => c.classList.remove("in")), 1600);
-  for (const id of ["clocks", "india", "n50", "eng", "study", "paper", "opt", "plan", "tm", "orders", "alerts", "positions", "log", "scan"]) { $(id).innerHTML = skel(["india", "opt", "n50", "eng", "study", "paper"].includes(id) ? 4 : 3); LAST.set(id, "__skel__"); }
+  for (const id of ["clocks", "india", "n50", "eng", "study", "paper", "levels", "opt", "plan", "tm", "orders", "alerts", "positions", "log", "scan"]) { $(id).innerHTML = skel(["india", "opt", "n50", "eng", "study", "paper", "levels"].includes(id) ? 4 : 3); LAST.set(id, "__skel__"); }
   for (const id of ["z-cap", "z-risk", "z-stop", "z-day"]) {
     try { const v = localStorage.getItem("trader-" + id); if (v != null) $(id).value = v; } catch (e) {}
     $(id).addEventListener("input", () => { try { localStorage.setItem("trader-" + id, $(id).value); } catch (e) {} renderSizer(); });

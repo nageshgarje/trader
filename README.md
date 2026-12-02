@@ -407,6 +407,36 @@ one had t of 2 or more: the 6-month Bollinger squeeze, with 19 trades, which is
 about what luck gives across 39 rules. None beat holding one lot: ₹5.89 lakh
 (13.4% a year) from March 2023, against ₹1.53 lakh for the best rule.
 
+**Target and stop levels from 100,000 simulations:**
+
+```bash
+python3 dashboard/levels.py                               # from the last price
+python3 dashboard/levels.py --side long --entry 25900 --stop 175
+```
+
+It simulates 100,000 NIFTY sessions from the last 60 days of 5-minute bars
+(the Time Machine's method). Each session is the rest of today, or the next
+full session when the market is shut. From those it reports:
+
+- **The range:** where the close, the session high and the session low land
+  (5th to 95th percentile), and the chance of touching each level.
+- **Every stop and target:** stops of 50, 100 and 175 points, targets of 1R,
+  1.5R, 2R and 3R, long and short. For each, the chance the target or the stop
+  comes first, and the expected points after costs.
+- **Two runs:** one with the 60 days as they were, and one with each time
+  slot's drift taken out. A level that only pays with the drift kept depends
+  on the recent trend carrying on.
+
+A bar that touches both the stop and the target counts as the stop. An
+opening gap past a level fills at the open. With 100,000 paths, each
+probability is within ±0.16 percentage points. The dashboard's Levels section
+reruns it every 5 minutes in the background, and runs it again from the entry
+and stop of each open paper trade.
+
+On 1 December 2026, with the drift taken out, no stop and target made money
+after costs (the best was −2.6 points a trade). The levels give odds, not an
+edge.
+
 The **position-size calculator** on the dashboard takes your capital, the risk
 per trade, the stop and a daily loss limit. It returns the lots that keep a
 stopped-out trade, costs included, within your risk and the margin within your

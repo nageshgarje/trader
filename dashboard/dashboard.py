@@ -33,6 +33,8 @@ What it shows, for the US (NYSE) and India (NSE) side by side:
     after Indian futures costs, with a position-size calculator (dashboard/paper.py; finished paper
     trades are kept in trader/state/paper_nifty.json, the only file the dashboard writes; config
     dashboard.paper_test false turns it off)
+  - levels: target and stop levels from 100,000 simulated NIFTY sessions, with and without the recent
+    drift, and the odds of each open paper trade (dashboard/levels.py; config dashboard.levels false)
   - the option chain (NIFTY, BANKNIFTY, SENSEX or an F&O stock) with PCR, max pain, OI walls, IV, and
     a rule-based entry signal (BUY CE / BUY PE / WAIT) and HOLD or EXIT for a tracked trade: live from
     Kite Connect when a token is set, else from trader/options.json (dashboard/options.py writes it)
@@ -80,6 +82,9 @@ _sspec.loader.exec_module(study)
 _pspec = importlib.util.spec_from_file_location("dash_paper", os.path.join(HERE, "paper.py"))
 paper = importlib.util.module_from_spec(_pspec)
 _pspec.loader.exec_module(paper)
+_lspec = importlib.util.spec_from_file_location("dash_levels", os.path.join(HERE, "levels.py"))
+levels = importlib.util.module_from_spec(_lspec)
+_lspec.loader.exec_module(levels)
 _ospec = importlib.util.spec_from_file_location("dash_options", os.path.join(HERE, "options.py"))
 options = importlib.util.module_from_spec(_ospec)
 _ospec.loader.exec_module(options)
@@ -87,6 +92,7 @@ OPTIONS_EVERY = 60        # seconds between option chain refreshes
 BARS_EVERY = 60           # seconds between intraday (5-minute bar) refreshes
 NIFTY_EVERY = 60          # seconds between NIFTY 50 weight-analysis rebuilds
 STUDY_EVERY = 900         # seconds between indicator-study recomputes
+LEVELS_EVERY = 300        # seconds between 100,000-path level simulations (about 10 s each, in the background)
 PAPER_EVERY = 60          # seconds between paper-trading replays (its 5-minute bars refresh every 120)
 ENGINE_EVERY = 30         # seconds between 5-minute engine recomputes (its candles refresh every 60)
 
@@ -373,15 +379,16 @@ class Refresher(object):
     """Stale-while-refresh: the first call computes and waits; after that an expired value is returned at
     once while one background thread computes the next, so a slow download never holds up the page."""
 
-    def __init__(self, every):
+    def __init__(self, every, wait=True):
         self.every, self.value, self.at, self.busy = every, None, 0.0, False
+        self.wait = wait                        # False: even the first value is computed in the background
         self.guard = threading.Lock()
 
     def get(self, compute):
-        if self.value is None:
+        if self.value is None and self.wait:
             self.value, self.at = compute(), time.time()
             return self.value
-        if time.time() - self.at >= self.every:
+        if self.value is None or time.time() - self.at >= self.every:
             with self.guard:
                 start = not self.busy
                 self.busy = True
@@ -500,6 +507,41 @@ class Paper(object):
             return {"error": "%s: %s" % (type(e).__name__, e)}
 
 
+class Levels(object):
+    """Target and stop levels from 100,000 simulated NIFTY sessions (dashboard/levels.py), and the odds of
+    each open paper trade from its own entry and stop. Computed in the background every LEVELS_EVERY
+    seconds; the page shows "simulating" until the first run is done. Off with dashboard.levels false."""
+
+    def __init__(self, enabled=True, store=None, papers=None, paths=None, wait=False):
+        self.enabled, self.store, self.papers = enabled, store or PaperBars(enabled), papers
+        self.paths = paths or levels.PATHS
+        self.ref = Refresher(LEVELS_EVERY, wait=wait)       # the server never waits; state and snapshot do
+
+    def get(self, cfg):
+        dc = cfg.get("dashboard") if isinstance(cfg.get("dashboard"), dict) else {}
+        if not self.enabled or dc.get("levels") is False:
+            return None
+        return self.ref.get(self.compute) or {"pending": True, "paths": self.paths}
+
+    def compute(self):
+        try:
+            r = levels.run(self.store, self.paths)
+            r.pop("plans_all", None)
+            trades = []
+            pt = self.papers.ref.value if self.papers else None
+            for rule in (pt or {}).get("rules") or []:
+                t = (rule.get("today") or {}).get("trade")
+                if t and t.get("status") == "open" and rule.get("stop_pts"):
+                    o = levels.run(self.store, self.paths, entry=t["exit"], side="long" if t["side"] > 0 else "short",
+                                   stops=(float(rule["stop_pts"]),))
+                    trades.append({"rule": rule["name"], "entry": t["entry"], "now": t["exit"], "side": t["side"],
+                                   "stop": round(t["entry"] - t["side"] * rule["stop_pts"], 2), "plans": o["plans"]})
+            r["open_trades"] = trades
+            return r
+        except Exception as e:                      # never break the page
+            return {"error": "%s: %s" % (type(e).__name__, e)}
+
+
 def clocks():
     out = []
     for code in ("us", "nse"):
@@ -589,7 +631,7 @@ def broker_log(folder, now=None):
 
 
 def state(folder, quotes, india_list=None, chains=None, intraday=None, now=None, nifty50=None, studies=None,
-          engines=None, papers=None):
+          engines=None, papers=None, sims=None):
     """Everything the page shows, as one JSON object. now (an ISO time, for tests) stands in for the clock
     when deciding which orders and log lines are today's."""
     t = lambda *p: os.path.join(folder, "trader", *p)
@@ -631,6 +673,7 @@ def state(folder, quotes, india_list=None, chains=None, intraday=None, now=None,
         stu = studies.get(cfg) if studies else None
         eng = engines.get(cfg) if engines else None
         pap = papers.get(cfg, folder) if papers else None
+        lev = sims.get(cfg) if sims else None
         try:
             opt = (chains or Chains(quotes.enabled)).get(folder, cfg)
         except Exception as e:                  # the chain is a nice-to-have: never break the page
@@ -687,6 +730,7 @@ def state(folder, quotes, india_list=None, chains=None, intraday=None, now=None,
         "study": stu,
         "engine": eng,
         "paper_test": pap,
+        "levels": lev,
     }
 
 
@@ -705,6 +749,7 @@ def make_handler(folder, quotes, india_list=None, chains=None):
     studies = Study(quotes.enabled, nifty50=nifty50)
     engines = Engine(quotes.enabled, nifty50.store)
     papers = Paper(quotes.enabled)
+    sims = Levels(quotes.enabled, papers.store, papers)
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code, body, ctype):
@@ -722,7 +767,7 @@ def make_handler(folder, quotes, india_list=None, chains=None):
                 self._send(200, page(), "text/html; charset=utf-8")
             elif path == "/api/state":
                 try:
-                    self._send(200, json.dumps(state(folder, quotes, india_list, chains, intraday, None, nifty50, studies, engines, papers)), "application/json")
+                    self._send(200, json.dumps(state(folder, quotes, india_list, chains, intraday, None, nifty50, studies, engines, papers, sims)), "application/json")
                 except Exception as e:            # show the problem on the page, keep serving
                     self._send(500, json.dumps({"error": "%s: %s" % (type(e).__name__, e)}), "application/json")
             else:
@@ -758,14 +803,16 @@ def main(argv=None):
         return 1
     quotes = Quotes(not a.no_quotes)
     if a.cmd == "state":
+        pp = Paper(quotes.enabled)
         print(json.dumps(state(a.folder, quotes, a.india, None, Intraday(quotes.enabled), None, Nifty(quotes.enabled), Study(quotes.enabled),
-                                    Engine(quotes.enabled), Paper(quotes.enabled)), indent=2))
+                                    Engine(quotes.enabled), pp, Levels(quotes.enabled, pp.store, pp, wait=True)), indent=2))
         return 0
     if a.cmd == "snapshot":
         out = a.out if os.path.isabs(a.out) else os.path.join(a.folder, a.out)
         with open(out, "w", encoding="utf-8") as fh:
+            pp = Paper(quotes.enabled)
             fh.write(page(state(a.folder, quotes, a.india, None, Intraday(quotes.enabled), None, Nifty(quotes.enabled), Study(quotes.enabled),
-                                    Engine(quotes.enabled), Paper(quotes.enabled))))
+                                    Engine(quotes.enabled), pp, Levels(quotes.enabled, pp.store, pp, wait=True))))
         print("Wrote %s. Open it in a browser; it shows the data as of now and does not refresh." % out)
         return 0
     server = ThreadingHTTPServer(("127.0.0.1", a.port), make_handler(a.folder, quotes, a.india))
