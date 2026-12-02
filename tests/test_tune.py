@@ -117,5 +117,34 @@ class Search(unittest.TestCase):
         self.assertIn("Today so far", tune.render(res))
 
 
+class Dummy(unittest.TestCase):
+    def test_books_freeze_the_morning_pick_and_keep_finished_days(self):
+        b = market(days=45, trend=0.004, noise=0.0002)
+        days = sorted({t.date() for t in b["t"]})
+        start = days[-3]
+        with tempfile.TemporaryDirectory() as tmp:
+            # the morning of the second-to-last day: the pick is frozen, that day's trades are still to come
+            d1 = days[-2]
+            keep = [i for i, t in enumerate(b["t"]) if t.date() < d1 or (t.date() == d1 and t.time() < datetime.time(9, 20))]
+            part = {k: [b[k][i] for i in keep] for k in b}
+            morning = datetime.datetime.combine(d1, datetime.time(9, 20), IST)
+            res = tune.search(part, part, morning, families=["ema"])
+            tune.dummy_update(tmp, res, part, part, morning, start=start)
+            # after the close of the last day: a later search picks something else, the frozen pick stands
+            after = datetime.datetime.combine(days[-1], datetime.time(16, 0), IST)
+            res2 = tune.search(b, b, after, families=["ema"])
+            res2["families"]["ema"]["pick"]["params"] = {"fast": 3, "slow": 59}
+            out = tune.dummy_update(tmp, res2, b, b, after, start=start)
+            with open(tune.dummy_path(tmp)) as fh:
+                doc = json.load(fh)
+            self.assertEqual(doc["picks"][d1.isoformat()]["ema"]["params"], res["families"]["ema"]["pick"]["params"])
+            u = out["books"]["ema:usual"]["stats"]
+            self.assertEqual(u["n"], 3)                                   # three days from the start, one trade each
+            self.assertGreaterEqual(u["accuracy"], 2 / 3)
+            self.assertGreaterEqual(out["books"]["ema:tuned"]["stats"]["n"], 1)
+            for day, books in doc["trades"].items():
+                self.assertTrue(all(t["status"] == "closed" for t in books.values()))
+
+
 if __name__ == "__main__":
     unittest.main()

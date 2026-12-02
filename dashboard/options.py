@@ -264,6 +264,26 @@ class Kite(object):
         return out
 
 
+def candles(kite, token, day, interval="5minute"):
+    """One contract's candles for a day from Kite's historical API: [(IST datetime, o, h, l, c, volume)].
+    Needs Kite Connect's historical-data add-on; any failure returns None (the caller marks it missing)."""
+    if not kite or not token:
+        return None
+    path = "/instruments/historical/%s/%s?from=%s+09:15:00&to=%s+15:30:00" % (token, interval, day, day)
+    try:
+        doc = json.loads(kite._get(path))
+    except (OptionsError, ValueError):
+        return None
+    out = []
+    for row in (doc.get("data") or {}).get("candles") or []:
+        try:
+            t = datetime.datetime.fromisoformat(str(row[0]).replace("Z", "+00:00")).astimezone(IST)
+            out.append((t, float(row[1]), float(row[2]), float(row[3]), float(row[4]), float(row[5] or 0)))
+        except (ValueError, TypeError, IndexError):
+            continue
+    return out or None
+
+
 def expiries(kite, sym):
     exch = spec_for(sym)[0]
     name = underlying(sym)
@@ -300,10 +320,12 @@ def chain_from_kite(kite, sym, expiry=None, now=None, around=40):
     for r in rows:
         d = q.get("%s:%s" % (exch, r["tradingsymbol"])) or {}
         depth = d.get("depth") or {}
-        bid = ((depth.get("buy") or [{}])[0]).get("price") or None
-        ask = ((depth.get("sell") or [{}])[0]).get("price") or None
+        b0, a0 = (depth.get("buy") or [{}])[0], (depth.get("sell") or [{}])[0]
+        bid, ask = b0.get("price") or None, a0.get("price") or None
         leg = {"tradingsymbol": r["tradingsymbol"], "ltp": num(d.get("last_price")), "oi": num(d.get("oi")),
-               "chg_oi": None, "volume": num(d.get("volume")), "iv": None, "bid": bid, "ask": ask}
+               "chg_oi": None, "volume": num(d.get("volume")), "iv": None, "bid": bid, "ask": ask,
+               "bid_qty": num(b0.get("quantity")), "ask_qty": num(a0.get("quantity")),
+               "token": r.get("instrument_token"), "quote_time": d.get("timestamp") or d.get("last_trade_time")}
         by.setdefault(float(r["strike"]), {})[r["instrument_type"].lower()] = leg
     lot = int(float(rows[0].get("lot_size") or 0)) or None
     return {"symbol": name, "exchange": exch, "source": "kite", "expiry": expiry, "expiries": exps[:6],

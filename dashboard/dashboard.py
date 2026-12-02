@@ -38,6 +38,9 @@ What it shows, for the US (NYSE) and India (NSE) side by side:
   - tuning: what dashboard/tune.py watch found, every 30 minutes through the session: each indicator's
     calls today, scored live, and the best of 100,000+ settings judged on unseen days (read from
     trader/state/tuning.json; the tuner runs on its own)
+  - the options engine: BUY CE / BUY PE / NO TRADE from a 70-point checklist (trend, structure,
+    VWAP/EMA, momentum, chain, Greeks, risk-reward), Rs 2,000 risk, every input stamped observed,
+    calculated or unavailable (dashboard/optengine.py; config dashboard.optengine false)
   - the option chain (NIFTY, BANKNIFTY, SENSEX or an F&O stock) with PCR, max pain, OI walls, IV, and
     a rule-based entry signal (BUY CE / BUY PE / WAIT) and HOLD or EXIT for a tracked trade: live from
     Kite Connect when a token is set, else from trader/options.json (dashboard/options.py writes it)
@@ -88,6 +91,12 @@ _pspec.loader.exec_module(paper)
 _lspec = importlib.util.spec_from_file_location("dash_levels", os.path.join(HERE, "levels.py"))
 levels = importlib.util.module_from_spec(_lspec)
 _lspec.loader.exec_module(levels)
+_ospec = importlib.util.spec_from_file_location("dash_optengine", os.path.join(HERE, "optengine.py"))
+optengine = importlib.util.module_from_spec(_ospec)
+_ospec.loader.exec_module(optengine)
+_gspec = importlib.util.spec_from_file_location("dash_gates", os.path.join(HERE, "gates.py"))
+gates = importlib.util.module_from_spec(_gspec)
+_gspec.loader.exec_module(gates)
 _ospec = importlib.util.spec_from_file_location("dash_options", os.path.join(HERE, "options.py"))
 options = importlib.util.module_from_spec(_ospec)
 _ospec.loader.exec_module(options)
@@ -510,6 +519,33 @@ class Paper(object):
             return {"error": "%s: %s" % (type(e).__name__, e)}
 
 
+class OptEngine(object):
+    """The options engine through the five mandatory gates (dashboard/gates.py), every 60 seconds in the
+    background; the gate-4 backtest runs once a day.
+    Off with config dashboard.optengine false; risk from dashboard.option_risk (default Rs 2,000)."""
+
+    def __init__(self, enabled=True, store=None, wait=False):
+        self.enabled, self.store = enabled, store or PaperBars(enabled)
+        self.ref = Refresher(60, wait=wait)
+        self.args = None
+
+    def get(self, cfg, folder):
+        dc = cfg.get("dashboard") if isinstance(cfg.get("dashboard"), dict) else {}
+        if not self.enabled or dc.get("optengine") is False:
+            return None
+        self.args = (folder, float(dc.get("option_risk") or optengine.RISK), int(dc.get("lot_size") or optengine.LOT))
+        return self.ref.get(self.compute) or {"pending": True}
+
+    def compute(self):
+        folder, risk, lot = self.args
+        try:
+            x = gates.run(self.store, folder, risk, lot)     # the engine's analysis, then the five gates
+            x["text"] = gates.render(x)
+            return x
+        except Exception as e:                      # never break the page
+            return {"error": "%s: %s" % (type(e).__name__, e)}
+
+
 class Levels(object):
     """Target and stop levels from 100,000 simulated NIFTY sessions (dashboard/levels.py), and the odds of
     each open paper trade from its own entry and stop. Computed in the background every LEVELS_EVERY
@@ -634,7 +670,7 @@ def broker_log(folder, now=None):
 
 
 def state(folder, quotes, india_list=None, chains=None, intraday=None, now=None, nifty50=None, studies=None,
-          engines=None, papers=None, sims=None):
+          engines=None, papers=None, sims=None, opteng=None):
     """Everything the page shows, as one JSON object. now (an ISO time, for tests) stands in for the clock
     when deciding which orders and log lines are today's."""
     t = lambda *p: os.path.join(folder, "trader", *p)
@@ -677,6 +713,7 @@ def state(folder, quotes, india_list=None, chains=None, intraday=None, now=None,
         eng = engines.get(cfg) if engines else None
         pap = papers.get(cfg, folder) if papers else None
         lev = sims.get(cfg) if sims else None
+        oe = opteng.get(cfg, folder) if opteng else None
         try:
             opt = (chains or Chains(quotes.enabled)).get(folder, cfg)
         except Exception as e:                  # the chain is a nice-to-have: never break the page
@@ -734,6 +771,7 @@ def state(folder, quotes, india_list=None, chains=None, intraday=None, now=None,
         "engine": eng,
         "paper_test": pap,
         "levels": lev,
+        "optengine": oe,
         "tuning": tuning_out(read(t("state", "tuning.json")), read(t("state", "tuned_params.json")), mtime(t("state", "tuning.json"))),
     }
 
@@ -762,6 +800,7 @@ def make_handler(folder, quotes, india_list=None, chains=None):
     engines = Engine(quotes.enabled, nifty50.store)
     papers = Paper(quotes.enabled)
     sims = Levels(quotes.enabled, papers.store, papers)
+    opteng = OptEngine(quotes.enabled, papers.store)
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code, body, ctype):
@@ -779,7 +818,7 @@ def make_handler(folder, quotes, india_list=None, chains=None):
                 self._send(200, page(), "text/html; charset=utf-8")
             elif path == "/api/state":
                 try:
-                    self._send(200, json.dumps(state(folder, quotes, india_list, chains, intraday, None, nifty50, studies, engines, papers, sims)), "application/json")
+                    self._send(200, json.dumps(state(folder, quotes, india_list, chains, intraday, None, nifty50, studies, engines, papers, sims, opteng)), "application/json")
                 except Exception as e:            # show the problem on the page, keep serving
                     self._send(500, json.dumps({"error": "%s: %s" % (type(e).__name__, e)}), "application/json")
             else:

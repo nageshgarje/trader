@@ -469,11 +469,125 @@ watcher writes. On 2 December 2026 before the open, no indicator's tuned
 setting cleared the bar. Most did no better than their usual setting after
 costs, or fell short of t 2.5.
 
+**Dry run: 1,000+ trades per indicator:**
+
+```bash
+python3 dashboard/dryrun.py                 # 2 years of hourly bars: about 20,000 trades
+python3 dashboard/dryrun.py --tf 5m         # the last 60 days of 5-minute bars
+```
+
+Every call of every indicator at its usual setting becomes a trade, as a NIFTY
+move and as an ATM PE or CE. That covers the eight tuner indicators plus a
+vote of 5 of the 8. Each trade has a stop of 100 points and a target of 200,
+and is otherwise closed at 15:15. A call is right when NIFTY at the exit is on
+its side.
+
+- **Intervals by day:** confidence intervals are day-clustered, because calls
+  on the same day share its moves.
+- **Corrected for nine rules:** a rule counts as better than chance only at
+  z ≥ 2.77, the 5% level shared across all nine rules (Bonferroni).
+
+On data to 1 December 2026, the opening-range breakout ranked first on both
+runs:
+
+- **2 years of hourly bars:** 52.6% right over 1,419 trades (z 1.35). That
+  isn't clearly better than chance, and no other indicator beat 51%.
+- **Last 60 days of 5-minute bars:** 65.1% right over 149 trades (z 2.85).
+  That clears the bar, but these days fall in a strong rally.
+
+Option P&L from the estimated premiums can be positive even when a rule is
+right only 50% of the time, so judge accuracy, not those rupees.
+
 The **position-size calculator** on the dashboard takes your capital, the risk
 per trade, the stop and a daily loss limit. It returns the lots that keep a
 stopped-out trade, costs included, within your risk and the margin within your
 capital. At a 175-point stop, one NIFTY lot risks about ₹12,000, so 1% risk
 needs about ₹12 lakh of capital. Below that it shows 0 lots and says so.
+
+### Options engine: BUY CE, BUY PE or NO TRADE
+
+```bash
+python3 dashboard/optengine.py                 # the recommendation now, in the fixed report format
+python3 dashboard/optengine.py backtest        # the same rules on 2 years of hourly NIFTY
+```
+
+The engine follows a fixed checklist for buying NIFTY options:
+
+- **Trading profile:** buying only, intraday (out by 15:15), at most ₹2,000
+  lost per trade including costs, a first target at least 20 NIFTY points
+  away, and reward at least 1.5× the risk on the premium (2× preferred).
+- **What it analyses:** the monthly, weekly, daily and 1-hour trend; the
+  15-minute structure (swings, previous day's high and low, opening range,
+  breakouts, retests, failed breakouts, gaps); and the 5-minute entry
+  indicators (EMA 9/20/50/200, VWAP, RSI, MACD, Supertrend, ATR, Bollinger,
+  ADX, relative volume).
+- **The option side:** the option chain, and a comparison of the ATM contract
+  with one strike in the money using delta, gamma, theta and vega.
+- **The score:** seven parts, each 0 to 10: trend, structure, VWAP and EMA,
+  momentum and volume, option chain, Greeks and IV, and risk-reward. A trade
+  needs 60 of 70 and every entry check passing; otherwise the answer is
+  **NO TRADE – WAIT FOR A BETTER SETUP**. The score is a research heuristic,
+  not a probability of profit.
+- **Labelled inputs:** every input is marked observed (with its source and
+  time), calculated, assumed or unavailable.
+
+**What free data cannot give:**
+
+- NIFTY futures prices, FII/DII flows, global cues and the event calendar, and
+  an IV rank. India VIX's 1-year percentile stands in for the IV rank and is
+  labelled as such.
+- A same-day option chain, without a Kite token. Without one, the chain part
+  scores 0 and the chain and liquidity checks fail, so the engine says NO
+  TRADE.
+
+**The backtest** uses chronological train, validation and test periods.
+Historical option chains are not available to a script, so every premium is a
+Black-Scholes estimate and the chain part scores 0. It reports win rate,
+average win and loss, expectancy, profit factor, maximum drawdown, the longest
+losing run and the no-trade baseline. It also splits results by trend, by India
+VIX level and by expiry day (Thursday before September 2025, Tuesday after).
+
+On data to 2 December 2026, no score threshold made money in training. The
+validation and test periods sat near zero (t 0.16 and 0.09). The engine shows
+no edge, so the answer is NO TRADE.
+
+### Five-gate validation (mandatory)
+
+```bash
+python3 dashboard/gates.py                     # the five gates now and the final trade report
+```
+
+Every options trade must pass five gates; one failure means NO TRADE, and a
+high score never overrides a failed gate.
+
+1. **No-trade filter:** checks how often price crossed VWAP in the last 20
+   candles, VWAP slope and distance in ATR units, how often EMA 9 and EMA 20
+   crossed, ADX below 18, RSI stuck between 45 and 55, whether volume confirms
+   a breakout, timeframe conflicts, candle overlap and directional efficiency.
+   It labels the market TRENDING, SIDEWAYS or TRANSITIONAL, and rejects only on
+   combined evidence, never on a single sign.
+2. **Premium validation:** checks the contract's own candles (structure,
+   premium VWAP, volume), delta, theta over the planned hold, IV, and target
+   profit after costs. It also splits the expected premium move into delta,
+   gamma and theta parts.
+3. **Expiry and volatility:** prices the trade at target 1, unchanged and at
+   the stop, each with IV down 2 points, unchanged and up 2 points. Checks
+   tighten as expiry nears: standard above 5 days, enhanced at 2–5 days, strict
+   at 0–1 day. It also covers overnight and weekend exposure.
+4. **Backtest:** needs historical option premiums. No free source has them, so
+   this gate states **BACKTEST NOT VALIDATED** and fails. The
+   estimated-premium backtest (training 60%, validation 20%, out-of-sample 20%)
+   is shown for information only.
+5. **Execution:** buys at the ask and sells at the bid, never at LTP. It
+   requires enough quantity at the best bid and ask, a spread of 2% or less, a
+   fresh quote and net reward/risk of at least 1:2 after every charge. Lots =
+   floor(₹2,000 ÷ all-in loss per lot).
+
+Gates 2 and 5 need a live chain with bid, ask and depth, plus the contract's
+candles, from Kite Connect. Without them the answer is **NO TRADE –
+INSUFFICIENT DATA**. Until historical option premiums are available, Gate 4
+keeps every answer at NO TRADE. The other gates still run, so you can see where
+a setup stands.
 
 ### Option chain and signals (NSE and BSE options)
 

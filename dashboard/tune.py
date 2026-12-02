@@ -27,6 +27,13 @@ its balanced accuracy at least 53%, its one-trade-a-day P&L positive after India
 trader/state/tuned_params.json and enters the paper test from the next session (dashboard/paper.py), so
 it is then judged on days nobody had seen when it was chosen. Nothing is ever adopted on today alone.
 
+Dummy trades: every family keeps two paper books from 2 December 2026, its usual setting and the tuned pick
+frozen at the day's first search, one trade a day each after costs (trader/state/dummy_trades.json).
+Each trade also has its option version (dashboard/optbook.py): a SHORT call buys the at-the-money PE (the
+put side), a LONG call the CE (the call side), with its NIFTY target and stop, the premium at each, and the
+P&L after option costs. Over
+the days, the tuned books against the usual books are the test of whether tuning improves accuracy.
+
 Today, live: every family's usual setting and its current pick are scored on today's decision times as
 the day goes, against NIFTY's move from the call to now (to the close once the day ends). One day is a
 handful of calls: it shows what is happening, it decides nothing. Not financial advice.
@@ -54,6 +61,7 @@ def _load(name):
 
 
 paper = _load("paper")
+optbook = _load("optbook")
 study = paper.study
 ind = study.ind
 nifty = paper.nifty
@@ -444,23 +452,124 @@ def record(folder, res, new):
     _write(path, {"latest": res, "runs": runs})
 
 
+# ---------------------------------------------------------------- dummy trades: usual vs tuned, every family
+
+DUMMY_START = datetime.date(2026, 12, 2)
+
+
+def dummy_path(folder):
+    return os.path.join(folder, *STATE, "dummy_trades.json")
+
+
+def book_stats(trades):
+    cl = [t for t in trades if t["status"] == "closed"]
+    n = len(cl)
+    if not n:
+        return {"n": 0}
+    wins = sum(1 for t in cl if t["net_pts"] > 0)
+    right = sum(1 for t in cl if t["right"])
+    lo, hi = ind.wilson(right, n)
+    xs = [t["net_pts"] for t in cl]
+    m = sum(xs) / n
+    sd = math.sqrt(sum((x - m) ** 2 for x in xs) / (n - 1)) if n > 1 else 0.0
+    return {"n": n, "wins": wins, "right": right, "accuracy": round(right / n, 4),
+            "acc_low": round(lo, 4), "acc_high": round(hi, 4), "net_pts": round(sum(xs), 1),
+            "avg_pts": round(m, 2), "t": round(m / (sd / math.sqrt(n)), 2) if n > 1 and sd > 0 else None}
+
+
+def dummy_update(folder, res, etf, idx, now, start=DUMMY_START, vix=None):
+    """Two dummy books per family: the usual setting, and the tuned pick frozen at the day's first search
+    (its pick uses finished days only). Each takes the first call of the day at its decision times, one
+    lot, in at that 5-minute bar's NIFTY close, out at the day's close; net of costs. Right = the close is
+    on the call's side. Kept in trader/state/dummy_trades.json; finished days are never rewritten."""
+    path = dummy_path(folder)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        doc = {}
+    doc.setdefault("start", start.isoformat())
+    picks, trades = doc.setdefault("picks", {}), doc.setdefault("trades", {})
+    today = now.date().isoformat()
+    if today not in picks and now.date() >= start and res.get("families"):
+        picks[today] = {f: {"params": x["pick"]["params"], "subset": x["pick"]["subset"],
+                            "direction": 1 if x["pick"]["direction"] == "follow" else -1, "frozen_at": now.strftime("%H:%M")}
+                        for f, x in res["families"].items()}
+    ctx = Ctx(etf)
+    pts = [p for p in decision_points(etf, idx, now) if p[0].isoformat() >= doc["start"]]
+    by_day = {}
+    for p in pts:
+        by_day.setdefault(p[0].isoformat(), []).append(p)
+    for day, ps in by_day.items():
+        if day < today and all(t.get("status") == "closed" for t in trades.get(day, {}).values()) and trades.get(day):
+            continue                                     # a finished day stays as it was recorded
+        books = {}
+        for fam in DEFAULTS:
+            specs = [("usual", DEFAULTS[fam], (0, 1, 2, 3), 1)]
+            pk = (picks.get(day) or {}).get(fam)
+            if pk:
+                specs.append(("tuned", pk["params"], tuple(pk["subset"]), pk["direction"]))
+            for book, params, subset, direction in specs:
+                for d, s, i, k, r, final in sorted(ps, key=lambda p: p[1]):
+                    if s not in subset:
+                        continue
+                    call = state_at(ctx, fam, params, i) * direction
+                    if not call:
+                        continue
+                    e = idx["c"][k]
+                    x = e * (1 + r / 100.0)
+                    gross = call * (x - e)
+                    cost = paper.round_trip(e, x, paper.LOT, call)["total"] / paper.LOT
+                    books[fam + ":" + book] = {"family": fam, "book": book, "time": "%02d:%02d" % DECISIONS[s], "side": call,
+                                               "entry": round(e, 2), "exit": round(x, 2), "gross_pts": round(gross, 2),
+                                               "net_pts": round(gross - cost, 2), "right": (call > 0) == (r > 0) if r else False,
+                                               "status": "closed" if final else "open",
+                                               "option": optbook.trade(idx, vix, k, call, now)}
+                    break
+        trades[day] = books
+    out = {"start": doc["start"], "books": {}}
+    for fam in DEFAULTS:
+        for book in ("usual", "tuned"):
+            k = fam + ":" + book
+            ts = [dict(t, date=day) for day, bs in sorted(trades.items()) for kk, t in bs.items() if kk == k]
+            out["books"][k] = {"family": fam, "name": NAMES[fam], "book": book, "stats": book_stats(ts),
+                               "option_stats": optbook.stats([t["option"] for t in ts if t.get("option")]),
+                               "today": next((t for t in ts if t["date"] == today), None),
+                               "pick": (picks.get(today) or {}).get(fam) if book == "tuned" else {"params": DEFAULTS[fam]}}
+    doc["summary"] = out
+    _write(path, doc)
+    return out
+
+
 class Bars(study.Store):
     SPEC = dict(study.Store.SPEC, **{"5m60": ("60d", "5m", 60)})
 
 
 def cycle(store, folder, now=None, log=print):
     now = now or datetime.datetime.now(IST)
-    got = store.bars([("NIFTYBEES", "5m60"), ("^NSEI", "5m60")])
+    got = store.bars([("NIFTYBEES", "5m60"), ("^NSEI", "5m60"), ("^INDIAVIX", "5m60")])
     etf, idx = got.get(("NIFTYBEES", "5m60")), got.get(("^NSEI", "5m60"))
     if not etf or not idx:
         raise nifty.DataError("no 5-minute NIFTY / NIFTYBEES bars from Yahoo")
     res = search(etf, idx, now, log=None)
+    vix = got.get(("^INDIAVIX", "5m60"))
     new = adopt(folder, res, now) if folder else []
     if folder:
+        res["dummy"] = dummy_update(folder, res, etf, idx, now, vix=vix)
         record(folder, res, new)
     log("[%s] %d trials in %.0f s; adopted: %s" % (res["as_of"], res["trials"], res["seconds"],
                                                     ", ".join(e["name"] for e in new) or "none"))
     return res, new
+
+
+def _until(when, sleep):
+    """Wait until the wall-clock time `when`, in steps of at most 30 s, so a laptop that sleeps (which
+    stops a single long sleep's clock) still wakes on time."""
+    while True:
+        left = (when - datetime.datetime.now(IST)).total_seconds()
+        if left <= 0:
+            return
+        sleep(min(30.0, max(0.5, left)))
 
 
 def watch(folder, log=print, sleep=time.sleep, every=EVERY):
@@ -475,10 +584,9 @@ def watch(folder, log=print, sleep=time.sleep, every=EVERY):
             cycle(store, folder, now, log)
             return
         if now.time() < datetime.time(9, 15):
-            wait = (datetime.datetime.combine(now.date(), datetime.time(9, 16), IST) - now).total_seconds()
             log("[%s] before the open: a search on the last sessions now, the next at 09:16." % now.strftime("%H:%M"))
             cycle(store, folder, now, log)
-            sleep(max(1, wait))
+            _until(datetime.datetime.combine(now.date(), datetime.time(9, 16), IST), sleep)
             continue
         try:
             cycle(store, folder, now, log)
@@ -489,7 +597,7 @@ def watch(folder, log=print, sleep=time.sleep, every=EVERY):
             return
         nxt = now + datetime.timedelta(seconds=every)
         close = datetime.datetime.combine(now.date(), CLOSE_RUN, IST)
-        sleep(max(1, (min(nxt, close) - datetime.datetime.now(IST)).total_seconds()))
+        _until(min(nxt, close), sleep)
 
 
 # ---------------------------------------------------------------- output
